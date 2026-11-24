@@ -1,0 +1,16 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "Privacy and clinical-safety guardrails",
+      "description": "Flags sensitive data in logs, hard-coded secrets and forbidden health claims in source and string resources.",
+      "trigger": "PostFileSave",
+      "matcher": "(app|core|feature)[/\\\\].*\\.(kt|xml)$",
+      "action": {
+        "type": "command",
+        "command": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/check-guardrails.ps1"
+      },
+      "timeout": 60
+    }
+  ]
+}

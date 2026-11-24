@@ -1,0 +1,40 @@
+# NOTE: never ignore .kiro/ (required by the Kiroween submission rules)
+
+# Gradle and Kotlin
+.gradle/
+build/
+.kotlin/
+!gradle/wrapper/gradle-wrapper.jar
+
+# Android
+local.properties
+*.apk
+*.aab
+captures/
+.externalNativeBuild/
+.cxx/
+
+# IDEs
+.idea/
+*.iml
+.vscode/
+out/
+
+# Secrets and signing material
+.env
+.env.*
+!.env.example
+*.jks
+*.keystore
+*.p12
+*.pem
+*.key
+keystore.properties
+google-services.json
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Profiling
+*.hprof

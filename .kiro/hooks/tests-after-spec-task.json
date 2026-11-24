@@ -1,0 +1,15 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "Run unit tests after each spec task",
+      "description": "Verifies that a completed spec task did not break existing tests.",
+      "trigger": "PostTaskExecution",
+      "action": {
+        "type": "command",
+        "command": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/run-jvm-tests.ps1 test"
+      },
+      "timeout": 600
+    }
+  ]
+}

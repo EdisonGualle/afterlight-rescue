@@ -1,0 +1,17 @@
+# Only what the backend image needs is sent to the Docker daemon.
+**/build/
+**/.gradle/
+**/.kotlin/
+.git/
+.idea/
+.kiro/
+docs/
+docker/
+scripts/
+**/*.md
+.env
+.env.*
+**/*.jks
+**/*.keystore
+**/*.pem
+**/*.key
