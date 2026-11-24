@@ -10,6 +10,10 @@ This file feeds the required "Kiro usage report" of the submission. Fill it in a
 | 2026-11-23 | Specs | Draft requirements in EARS for four specs | `.kiro/specs/*/requirements.md` |
 | 2026-11-23 | Hooks | Three command hooks | `.kiro/hooks/` |
 | 2026-11-23 | Custom agent | Read-only `safety-reviewer` | `.kiro/agents/safety-reviewer.md` |
+| 2026-11-24 | Steering | `tech.md` rules (pure JVM protocol, reuse in backend, no ad-hoc Docker) applied to the new modules | commit `a4a5120` |
+| 2026-11-24 | Property-based tests | 26 Kotest properties and examples for the protocol, including "any flipped bit is rejected" | `core/protocol/src/test` |
+| 2026-11-24 | Tests caught a real bug | An HTTP test showed Bean Validation silently skipped fields inside list elements; fixed with the `-Xemit-jvm-type-annotations` compiler flag | `backend/build.gradle.kts`, commit `a4a5120` |
+| 2026-11-24 | Hooks | `guardrails-on-save` script run on the Android code: no sensitive logging, no secrets, no health claims | commit `1536325` |
 | | Analyze Requirements | | |
 | | Design / tasks generated in the IDE | | |
 | | Property-based tests | | |
