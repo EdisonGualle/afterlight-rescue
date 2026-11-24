@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">AFTERLIGHT</string>
+
+    <string name="spike_title">Transport test</string>
+    <string name="spike_disclaimer">Test build for the radio link. It does not send real emergency requests. In an emergency, call your local emergency number.</string>
+    <string name="spike_state_running">Node running</string>
+    <string name="spike_state_stopped">Node stopped</string>
+    <string name="spike_local_name">This device: %1$s</string>
+    <string name="spike_start">Start node</string>
+    <string name="spike_stop">Stop node</string>
+    <string name="spike_send_now">Send test message now</string>
+    <string name="spike_peers">Nearby devices</string>
+    <string name="spike_no_peers">No devices found yet</string>
+    <string name="spike_counters">Sent %1$d · Received %2$d · Valid %3$d · Rejected %4$d</string>
+    <string name="spike_events">Event log</string>
+    <string name="spike_missing_permissions">Missing permissions: %1$s</string>
+    <string name="spike_grant_permissions">Grant permissions</string>
+
+    <string name="spike_peer_found">found</string>
+    <string name="spike_peer_connecting">connecting</string>
+    <string name="spike_peer_connected">connected</string>
+
+    <string name="spike_event_started">STARTED</string>
+    <string name="spike_event_stopped">STOPPED</string>
+    <string name="spike_event_start_failed">START FAILED</string>
+    <string name="spike_event_found">FOUND</string>
+    <string name="spike_event_lost">LOST</string>
+    <string name="spike_event_connected">CONNECTED</string>
+    <string name="spike_event_connect_failed">CONNECT FAILED</string>
+    <string name="spike_event_disconnected">DISCONNECTED</string>
+    <string name="spike_event_sent">SENT</string>
+    <string name="spike_event_received_valid">RECEIVED VALID</string>
+    <string name="spike_event_received_rejected">RECEIVED REJECTED</string>
+
+    <string name="notification_channel_name">Relay node</string>
+    <string name="notification_channel_description">Shown while this phone relays messages for nearby devices.</string>
+    <string name="notification_title">AFTERLIGHT node active</string>
+    <string name="notification_text">Relaying test messages with nearby devices.</string>
+</resources>
