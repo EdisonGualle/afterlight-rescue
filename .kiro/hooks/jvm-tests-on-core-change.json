@@ -8,7 +8,7 @@
       "matcher": "(core[/\\\\](protocol|mesh|domain)|feature[/\\\\]lifesignal)[/\\\\].*\\.kt$",
       "action": {
         "type": "command",
-        "command": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/run-jvm-tests.ps1 :core:protocol:test"
+        "command": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/run-jvm-tests.ps1 :core:protocol:test :core:mesh:test"
       },
       "timeout": 300
     }

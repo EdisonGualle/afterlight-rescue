@@ -1,0 +1,77 @@
+package app.afterlight.mesh
+
+import app.afterlight.protocol.Envelope
+import app.afterlight.protocol.EnvelopeHeader
+import app.afterlight.protocol.HeaderCodec
+import app.afterlight.protocol.MessageType
+import app.afterlight.protocol.Priority
+import app.afterlight.protocol.SignedBytes
+import java.util.UUID
+
+/** Ed25519 signing, implemented per platform (Tink, keys in Android Keystore on the device). */
+interface MessageSigner {
+    /** Raw 32-byte Ed25519 public key. */
+    val publicKey: ByteArray
+    fun sign(data: ByteArray): ByteArray
+}
+
+/** Creates signed envelopes. Payloads must already be encrypted for the recipient. */
+class EnvelopeFactory(
+    private val signer: MessageSigner,
+    private val originPseudonym: () -> ByteArray,
+) {
+    fun sos(
+        recipientKeyId: ByteArray,
+        encryptedPayload: ByteArray,
+        nowMillis: Long,
+        ttlMillis: Long = DEFAULT_SOS_TTL_MILLIS,
+        maxHops: Int = DEFAULT_MAX_HOPS,
+        id: UUID = UUID.randomUUID(),
+    ): Envelope = build(
+        header(id, MessageType.SOS, recipientKeyId, nowMillis, ttlMillis, Priority.HIGH, maxHops, ackFor = null),
+        encryptedPayload,
+    )
+
+    /** ACK for [sos], addressed back to the SOS origin pseudonym. It expires with the SOS. */
+    fun ack(sos: EnvelopeHeader, nowMillis: Long, maxHops: Int = DEFAULT_MAX_HOPS): Envelope {
+        val ttl = (sos.expiresAtMillis - nowMillis).coerceAtLeast(MIN_ACK_TTL_MILLIS)
+        return build(
+            header(UUID.randomUUID(), MessageType.ACK, sos.originPseudonym, nowMillis, ttl, Priority.HIGH, maxHops, ackFor = sos.id),
+            ByteArray(0),
+        )
+    }
+
+    private fun header(
+        id: UUID,
+        type: MessageType,
+        recipientKeyId: ByteArray,
+        nowMillis: Long,
+        ttlMillis: Long,
+        priority: Priority,
+        maxHops: Int,
+        ackFor: UUID?,
+    ) = EnvelopeHeader(
+        version = HeaderCodec.CURRENT_VERSION,
+        id = id,
+        type = type,
+        originPseudonym = originPseudonym(),
+        recipientKeyId = recipientKeyId,
+        createdAtMillis = nowMillis,
+        expiresAtMillis = nowMillis + ttlMillis,
+        priority = priority,
+        maxHops = maxHops,
+        ackFor = ackFor,
+        senderSigningKey = signer.publicKey,
+    )
+
+    private fun build(header: EnvelopeHeader, payload: ByteArray): Envelope {
+        val headerBytes = HeaderCodec.encode(header)
+        return Envelope(headerBytes, payload, signer.sign(SignedBytes.of(headerBytes, payload)), hopCount = 0)
+    }
+
+    companion object {
+        const val DEFAULT_SOS_TTL_MILLIS = 24L * 60 * 60 * 1000
+        const val DEFAULT_MAX_HOPS = 10
+        private const val MIN_ACK_TTL_MILLIS = 60_000L
+    }
+}

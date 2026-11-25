@@ -29,5 +29,6 @@ dependencyResolutionManagement {
 rootProject.name = "afterlight-rescue"
 
 include(":core:protocol")
+include(":core:mesh")
 include(":backend")
 include(":app")

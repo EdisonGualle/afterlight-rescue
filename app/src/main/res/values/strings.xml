@@ -33,6 +33,53 @@
     <string name="spike_event_received_valid">RECEIVED VALID</string>
     <string name="spike_event_received_rejected">RECEIVED REJECTED</string>
 
+    <!-- Navigation -->
+    <string name="tab_simulation">Simulation</string>
+    <string name="tab_transport_test">Radio test</string>
+
+    <!-- Delivery states, shared by every screen that shows an SOS -->
+    <string name="delivery_saved">Saved on this phone</string>
+    <string name="delivery_received_by_node">Received by a nearby phone</string>
+    <string name="delivery_received_by_rescuer">Received by a rescuer</string>
+    <string name="delivery_step_pending">Not yet</string>
+    <string name="delivery_step_done">At %1$s</string>
+    <string name="delivery_step_done_via">At %1$s, via phone %2$s</string>
+    <string name="delivery_not_guaranteed">Delivery is not guaranteed until a rescuer confirms it.</string>
+
+    <!-- Simulation -->
+    <string name="sim_badge">SIMULATION</string>
+    <string name="sim_banner">Three virtual phones run on this device with the real mesh engine and real signatures. Only the radio is simulated. Nothing here is a real emergency request.</string>
+    <string name="sim_role_citizen">Person in need</string>
+    <string name="sim_role_relay">Passer-by</string>
+    <string name="sim_role_rescuer">Rescuer</string>
+    <string name="sim_node_label">Phone %1$s</string>
+    <string name="sim_node_holds">Carries %1$d</string>
+    <string name="sim_steps_title">Try it</string>
+    <string name="sim_steps_hint">Phone A is never in range of the rescuer C. Phone B walks between them and carries the request.</string>
+    <string name="sim_action_send_sos">A asks for help</string>
+    <string name="sim_next">Next: %1$s</string>
+    <string name="sim_step_done">Complete: the rescuer\'s confirmation reached A.</string>
+    <string name="sim_action_meet_ab">A and B meet</string>
+    <string name="sim_action_meet_bc">B and C meet</string>
+    <string name="sim_action_acknowledge">C confirms receipt</string>
+    <string name="sim_action_reset">Start over</string>
+    <string name="sim_delivery_title">What happened to A\'s request</string>
+    <string name="sim_delivery_none">A has not asked for help yet.</string>
+    <string name="sim_inbox_title">Rescuer C received</string>
+    <string name="sim_inbox_empty">Nothing yet.</string>
+    <string name="sim_inbox_item">Request from phone %1$s at %2$s, %3$s. %4$s</string>
+    <plurals name="sim_hops">
+        <item quantity="one">%d hop</item>
+        <item quantity="other">%d hops</item>
+    </plurals>
+    <string name="sim_inbox_acknowledged">Confirmed.</string>
+    <string name="sim_inbox_not_acknowledged">Not confirmed yet.</string>
+    <string name="sim_log_title">Log</string>
+    <string name="sim_log_reset">Simulation started</string>
+    <string name="sim_log_sos_created">A saved a request for help</string>
+    <string name="sim_log_ack_created">C signed a receipt confirmation</string>
+    <string name="sim_log_encounter">%1$s and %2$s synced: %1$s sent %3$d, %2$s sent %4$d</string>
+
     <string name="notification_channel_name">Relay node</string>
     <string name="notification_channel_description">Shown while this phone relays messages for nearby devices.</string>
     <string name="notification_title">AFTERLIGHT node active</string>
