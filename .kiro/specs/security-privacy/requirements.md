@@ -44,6 +44,12 @@ Authenticity, confidentiality and abuse resistance for messages that travel thro
 2. THE System SHALL bound message size, TTL and total storage.
 3. THE System SHALL treat the declared priority as untrusted and SHALL NOT let it bypass rate limits.
 
+### R8. Server registration and contacts
+1. WHEN a user registers, THE System SHALL require a signature over a server challenge with the key being registered, so nobody can register someone else's key.
+2. THE System SHALL encrypt contact phone numbers at rest on the server and SHALL NOT log them.
+3. THE System SHALL send notifications only for SOS messages signed by a registered key.
+4. THE System SHALL limit the number of notifications per user per day.
+5. THE onboarding SHALL state that the server learns which registered user sent each uploaded SOS.
 ### R7. Honest limits
 1. THE documentation SHALL state that metadata (timing, size, recipient key ID) is visible to relays.
 2. THE documentation SHALL state that identity keys do not rotate in the MVP.

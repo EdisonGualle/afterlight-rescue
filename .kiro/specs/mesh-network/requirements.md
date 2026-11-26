@@ -65,6 +65,19 @@ Store-carry-forward message exchange between nearby Android devices without Inte
 2. WHEN required permissions, Bluetooth or location services are missing, THE System SHALL report which is missing and how to fix it.
 3. THE System SHALL record results of screen-locked, background, battery-saver and reboot scenarios in `docs/battery-test-matrix.md`.
 
+### R9. Sightings
+**User story:** As a rescuer, I want to know which node received an SOS and where that node was, so that I can narrow the search when the person has no GPS.
+1. WHEN a node receives an SOS for the first time and knows its own position, THE System SHALL create a `SIGHTING` message that references the SOS id and is signed by that node.
+2. THE System SHALL NOT modify the SOS envelope to add a sighting.
+3. THE System SHALL encrypt the sighting payload for the same recipient as the SOS.
+4. WHERE the node is a passenger phone, THE System SHALL create sightings only with the owner's consent and SHALL round the position to a coarse grid.
+5. WHERE the node is a fixed node, THE System SHALL include its configured label and position.
+### R10. Gateway upload
+1. WHEN a node holding unexpired SOS or sighting messages gains Internet, THE System SHALL upload them to the server in batches and retry with backoff.
+2. THE System SHALL keep forwarding uploaded messages in the mesh until they are acknowledged or expire.
+### R11. Flood resistance
+1. THE System SHALL rate-limit accepted messages per peer connection as well as per origin pseudonym.
+2. THE System SHALL reserve part of the storage for SOS messages so that a flood of other messages cannot evict them.
 ## Candidate correctness properties (for the design phase)
 - Idempotence: receiving a message N times equals receiving it once.
 - `hopCount <= maxHops` always.

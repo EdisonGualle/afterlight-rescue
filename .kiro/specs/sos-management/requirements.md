@@ -40,6 +40,26 @@ Lifecycle of an AFTERLIGHT SOS from creation on a citizen device to acknowledgem
 1. WHEN the user first enables the relay role, THE System SHALL explain storage and battery use and ask for consent.
 2. THE System SHALL work without location permission, sending an SOS with no coordinates.
 
+### R7. Emergency contacts
+**User story:** As a citizen, I want my family and a rescuer to be warned automatically, so that someone who will act learns about my SOS.
+1. THE System SHALL keep a list of emergency contacts in which the rescuer is always present and cannot be removed.
+2. WHEN the user adds a family contact, THE System SHALL use the Android contact picker and SHALL NOT read the whole address book.
+3. THE System SHALL register the user's public signing key and contacts with the server only after explicit consent.
+### R8. Notification paths
+1. WHEN an SOS is created, THE System SHALL always queue it for the mesh, whatever the connectivity.
+2. WHEN the person's own phone has a cellular signal, THE System SHALL send an SMS to each family contact with a fixed template that contains no health data.
+3. WHEN the countdown of an automatic SOS ends without an answer and a cellular signal exists, THE System SHALL call the first family contact after the SMS was sent.
+4. THE System SHALL offer a "Call 911" button that opens the dialer with the number filled in and SHALL NOT place emergency calls automatically.
+5. WHEN any phone carrying the SOS gains Internet, THE System SHALL upload it to the server without user action.
+6. WHEN the server accepts an SOS for the first time, THE System SHALL notify the owner's contacts exactly once, even if many phones upload the same SOS.
+7. THE System SHALL show the user a log of which paths were used and when.
+### R9. Two modes
+1. THE System SHALL let the user choose between Simulation mode and Real mode.
+2. WHILE in Simulation mode, THE System SHALL run the full flow (SOS, relay, rescuer, wearable readings, countdown, location, sightings) with virtual devices and label every value as simulated.
+3. WHILE in Real mode, THE System SHALL use only real radios, sensors and contacts.
+### R10. Rescuer evidence view
+1. THE System SHALL show for each SOS its trigger (manual or automatic), every location clue with source and age, each wearable reading with its measurement time, shaking context, and the number of relays.
+2. THE System SHALL end every rescuer view with "The app does not diagnose. Verify in person or call 911."
 ### R6. Demo and diagnostics
 1. THE System SHALL provide a debug screen listing neighbours, outbox contents and recent events.
 2. THE System SHALL provide a clearly labelled demo mode for recording the presentation.
