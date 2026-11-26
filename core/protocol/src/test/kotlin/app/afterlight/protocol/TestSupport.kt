@@ -43,7 +43,7 @@ fun sampleHeader(
     createdAt: Long = NOW - 1_000,
     expiresAt: Long = NOW + HOUR,
     maxHops: Int = 10,
-    ackFor: UUID? = if (type == MessageType.ACK) UUID.randomUUID() else null,
+    refersTo: UUID? = if (type.requiresReference) UUID.randomUUID() else null,
     version: Int = HeaderCodec.CURRENT_VERSION,
 ) = EnvelopeHeader(
     version = version,
@@ -55,7 +55,7 @@ fun sampleHeader(
     expiresAtMillis = expiresAt,
     priority = Priority.HIGH,
     maxHops = maxHops,
-    ackFor = ackFor,
+    refersTo = refersTo,
     senderSigningKey = signingKey,
 )
 
@@ -83,6 +83,6 @@ val arbHeader: Arb<EnvelopeHeader> = Arb.bind(
     Arb.int(0..255),
     Arb.uuid().orNull(),
     Arb.byteArray(Arb.int(HeaderCodec.SIGNING_KEY_SIZE..HeaderCodec.SIGNING_KEY_SIZE), Arb.byte()),
-) { version, id, type, origin, recipient, created, expires, priority, maxHops, ackFor, key ->
-    EnvelopeHeader(version, id, type, origin, recipient, created, expires, priority, maxHops, ackFor, key)
+) { version, id, type, origin, recipient, created, expires, priority, maxHops, refersTo, key ->
+    EnvelopeHeader(version, id, type, origin, recipient, created, expires, priority, maxHops, refersTo, key)
 }

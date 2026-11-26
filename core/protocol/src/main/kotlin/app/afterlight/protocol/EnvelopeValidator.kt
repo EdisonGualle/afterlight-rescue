@@ -23,6 +23,7 @@ enum class RejectionReason {
     EXPIRED,
     INVALID_MAX_HOPS,
     HOP_LIMIT_EXCEEDED,
+    /** An ACK or SIGHTING without a reference, or another type with one. Name kept for API stability. */
     INVALID_ACK_REFERENCE,
     INVALID_SIGNATURE,
 }
@@ -55,7 +56,7 @@ class EnvelopeValidator(
             header.expiresAtMillis <= nowMillis -> invalid(RejectionReason.EXPIRED)
             header.maxHops !in 1..limits.maxHopsCap -> invalid(RejectionReason.INVALID_MAX_HOPS)
             envelope.hopCount !in 0..header.maxHops -> invalid(RejectionReason.HOP_LIMIT_EXCEEDED)
-            (header.type == MessageType.ACK) != (header.ackFor != null) -> invalid(RejectionReason.INVALID_ACK_REFERENCE)
+            header.type.requiresReference != (header.refersTo != null) -> invalid(RejectionReason.INVALID_ACK_REFERENCE)
             !verifier.verify(header.senderSigningKey, envelope.signedBytes(), envelope.signature) ->
                 invalid(RejectionReason.INVALID_SIGNATURE)
             else -> ValidationResult.Valid(header)

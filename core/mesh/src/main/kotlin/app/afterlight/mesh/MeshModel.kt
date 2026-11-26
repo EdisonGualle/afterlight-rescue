@@ -45,6 +45,9 @@ data class MeshLimits(
     val maxStoredMessages: Int = 500,
     val maxMessagesPerOrigin: Int = 20,
     val maxBatchSize: Int = 50,
+    /** New messages accepted from one peer within [peerWindowMillis]; origin pseudonyms are easy to rotate, peers less so. */
+    val maxAcceptedPerPeer: Int = 100,
+    val peerWindowMillis: Long = 60 * 60 * 1000L,
 )
 
 enum class MeshRejection { INVALID, RATE_LIMITED }
@@ -55,6 +58,8 @@ data class ReceiveOutcome(
     val accepted: Int,
     val duplicates: Int,
     val rejected: Map<String, Int>,
+    /** SOS messages stored for the first time in this call. The app creates a sighting for each. */
+    val newSos: List<StoredMessage> = emptyList(),
 )
 
 /** Lower-case hex used as a stable map key for byte-array identifiers. */

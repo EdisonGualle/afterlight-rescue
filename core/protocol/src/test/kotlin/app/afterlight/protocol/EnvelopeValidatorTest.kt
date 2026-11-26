@@ -96,10 +96,14 @@ class EnvelopeValidatorTest : FunSpec({
         reasonOf(signedEnvelope(signer, sampleHeader(signer.publicKey, maxHops = 17))) shouldBe RejectionReason.INVALID_MAX_HOPS
     }
 
-    test("ACK must reference a message and only ACK may do so") {
-        reasonOf(signedEnvelope(signer, sampleHeader(signer.publicKey, type = MessageType.ACK, ackFor = null))) shouldBe
+    test("ACK and SIGHTING must reference a message and no other type may do so") {
+        reasonOf(signedEnvelope(signer, sampleHeader(signer.publicKey, type = MessageType.SIGHTING, refersTo = null))) shouldBe
             RejectionReason.INVALID_ACK_REFERENCE
-        reasonOf(signedEnvelope(signer, sampleHeader(signer.publicKey, type = MessageType.SOS, ackFor = java.util.UUID.randomUUID()))) shouldBe
+        validator.validate(signedEnvelope(signer, sampleHeader(signer.publicKey, type = MessageType.SIGHTING)), NOW)
+            .shouldBeInstanceOf<ValidationResult.Valid>()
+        reasonOf(signedEnvelope(signer, sampleHeader(signer.publicKey, type = MessageType.ACK, refersTo = null))) shouldBe
+            RejectionReason.INVALID_ACK_REFERENCE
+        reasonOf(signedEnvelope(signer, sampleHeader(signer.publicKey, type = MessageType.SOS, refersTo = java.util.UUID.randomUUID()))) shouldBe
             RejectionReason.INVALID_ACK_REFERENCE
         validator.validate(signedEnvelope(signer, sampleHeader(signer.publicKey, type = MessageType.ACK)), NOW)
             .shouldBeInstanceOf<ValidationResult.Valid>()

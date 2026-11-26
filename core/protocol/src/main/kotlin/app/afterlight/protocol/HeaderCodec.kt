@@ -21,7 +21,7 @@ import java.util.UUID
  * | expiresAtMillis   | i64                                   |
  * | priority          | u8                                    |
  * | maxHops           | u8                                    |
- * | ackFor            | u8 flag (0 or 1) + 16 bytes if 1      |
+ * | refersTo            | u8 flag (0 or 1) + 16 bytes if 1      |
  * | senderSigningKey  | 32 bytes                              |
  *
  * Decoding rejects unknown codes, out-of-range lengths, truncation and trailing bytes.
@@ -49,12 +49,12 @@ object HeaderCodec {
             data.writeLong(header.expiresAtMillis)
             data.writeByte(header.priority.code)
             data.writeByte(header.maxHops)
-            val ackFor = header.ackFor
-            if (ackFor == null) {
+            val refersTo = header.refersTo
+            if (refersTo == null) {
                 data.writeByte(0)
             } else {
                 data.writeByte(1)
-                data.writeUuid(ackFor)
+                data.writeUuid(refersTo)
             }
             data.write(header.senderSigningKey)
         }
@@ -81,10 +81,10 @@ object HeaderCodec {
             val expiresAt = data.readLong()
             val priority = Priority.fromCode(data.readUnsignedByte()) ?: malformed("unknown priority")
             val maxHops = data.readUnsignedByte()
-            val ackFor = when (data.readUnsignedByte()) {
+            val refersTo = when (data.readUnsignedByte()) {
                 0 -> null
                 1 -> data.readUuid()
-                else -> malformed("invalid ackFor flag")
+                else -> malformed("invalid refersTo flag")
             }
             val signingKey = ByteArray(SIGNING_KEY_SIZE).also { data.readFully(it) }
             if (input.available() != 0) malformed("trailing bytes")
@@ -98,7 +98,7 @@ object HeaderCodec {
                 expiresAtMillis = expiresAt,
                 priority = priority,
                 maxHops = maxHops,
-                ackFor = ackFor,
+                refersTo = refersTo,
                 senderSigningKey = signingKey,
             )
         } catch (_: EOFException) {

@@ -32,7 +32,7 @@ class JdbcEnvelopeStore(private val jdbc: JdbcClient) : EnvelopeStore {
                 max_hops, hop_count, ack_for, header_bytes, encrypted_payload, signature, received_at
             ) VALUES (
                 :id, :type, :recipient, :createdAt, :expiresAt, :priority,
-                :maxHops, :hopCount, :ackFor, :header, :payload, :signature, :receivedAt
+                :maxHops, :hopCount, :refersTo, :header, :payload, :signature, :receivedAt
             )
             ON CONFLICT (id) DO NOTHING
             """.trimIndent(),
@@ -45,7 +45,7 @@ class JdbcEnvelopeStore(private val jdbc: JdbcClient) : EnvelopeStore {
             .param("priority", header.priority.code)
             .param("maxHops", header.maxHops)
             .param("hopCount", envelope.hopCount)
-            .param("ackFor", header.ackFor, Types.OTHER)
+            .param("refersTo", header.refersTo, Types.OTHER)
             .param("header", envelope.headerBytes)
             .param("payload", envelope.encryptedPayload)
             .param("signature", envelope.signature)

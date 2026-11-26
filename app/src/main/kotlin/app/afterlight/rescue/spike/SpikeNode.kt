@@ -217,7 +217,7 @@ class SpikeNode(context: Context) {
             expiresAtMillis = now + TEST_TTL_MILLIS,
             priority = Priority.NORMAL,
             maxHops = 10,
-            ackFor = null,
+            refersTo = null,
             senderSigningKey = keyPair.publicKey,
         )
         val headerBytes = HeaderCodec.encode(header)

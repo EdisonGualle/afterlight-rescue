@@ -21,6 +21,7 @@ android {
         targetSdk = 36
         versionCode = 1
         versionName = "0.1.0-spike"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     buildTypes {
@@ -38,11 +39,18 @@ android {
     buildFeatures {
         compose = true
     }
+
+    // JVM unit tests for the pure parts of the app (simulation scenario). Kotest runs on JUnit 5.
+    testOptions {
+        unitTests.all { it.useJUnitPlatform() }
+    }
 }
 
 dependencies {
     implementation(project(":core:protocol"))
     implementation(project(":core:mesh"))
+    implementation(project(":core:crypto"))
+    implementation(project(":core:lifesignal"))
 
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.compose.ui)
@@ -58,4 +66,15 @@ dependencies {
 
     implementation(libs.play.services.nearby)
     implementation(libs.tink.android)
+
+    testImplementation(libs.kotest.runner.junit5)
+    testImplementation(libs.kotest.assertions.core)
+
+    // Instrumented tests on an emulator or phone: Keystore, SQLite, services and UI on real Android.
+    androidTestImplementation(libs.androidx.test.runner)
+    androidTestImplementation(libs.androidx.test.rules)
+    androidTestImplementation(libs.androidx.test.ext.junit)
+    androidTestImplementation(platform(libs.androidx.compose.bom))
+    androidTestImplementation(libs.androidx.compose.ui.test.junit4)
+    debugImplementation(libs.androidx.compose.ui.test.manifest)
 }

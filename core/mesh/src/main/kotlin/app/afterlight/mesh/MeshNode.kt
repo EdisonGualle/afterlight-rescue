@@ -30,6 +30,9 @@ class MeshNode(
     private val limits: MeshLimits = MeshLimits(),
 ) {
     private val trustedKeys = trustedRescuerKeys.map { it.toHex() }.toSet()
+
+    /** Acceptance times per peer, for the per-peer flood limit. In memory only: a restart resets it. */
+    private val peerAcceptances = HashMap<String, ArrayDeque<Long>>()
     private val recipientIds = ownRecipientKeyIds.map { it.toHex() }.toSet()
 
     /** Stores a message created on this device. Rejects it if it would not pass a peer's checks. */
@@ -41,7 +44,7 @@ class MeshNode(
         store.put(StoredMessage(header, envelope, nowMillis, receivedFrom = null, own = true))
         store.markSeen(header.id, header.expiresAtMillis)
         if (header.type == MessageType.ACK) {
-            applyAck(header.ackFor!!, header.senderSigningKey, header.expiresAtMillis, nowMillis, via = null)
+            applyAck(header.refersTo!!, header.senderSigningKey, header.expiresAtMillis, nowMillis, via = null)
         } else {
             store.putDelivery(DeliveryRecord(header.id, listOf(DeliveryEvent(DeliveryState.SAVED, nowMillis, via = null))))
         }
@@ -78,8 +81,14 @@ class MeshNode(
     fun receive(envelopes: List<Envelope>, from: String, nowMillis: Long): ReceiveOutcome {
         val receipts = mutableListOf<UUID>()
         val rejected = mutableMapOf<String, Int>()
+        val newSos = mutableListOf<StoredMessage>()
         var accepted = 0
         var duplicates = 0
+        // Counted once per batch instead of scanning the store for every envelope.
+        val perOrigin = store.all().asSequence().filter { !it.own }
+            .groupingBy { it.header.originPseudonym.toHex() }.eachCount().toMutableMap()
+        val peerTimes = peerAcceptances.getOrPut(from) { ArrayDeque() }
+        while (peerTimes.isNotEmpty() && peerTimes.first() <= nowMillis - limits.peerWindowMillis) peerTimes.removeFirst()
 
         for (envelope in envelopes) {
             val header = when (val result = validator.validate(envelope, nowMillis)) {
@@ -95,8 +104,7 @@ class MeshNode(
                 continue
             }
             val origin = header.originPseudonym.toHex()
-            val fromSameOrigin = store.all().count { !it.own && it.header.originPseudonym.toHex() == origin }
-            if (fromSameOrigin >= limits.maxMessagesPerOrigin) {
+            if ((perOrigin[origin] ?: 0) >= limits.maxMessagesPerOrigin || peerTimes.size >= limits.maxAcceptedPerPeer) {
                 rejected.merge(MeshRejection.RATE_LIMITED.name, 1, Int::plus)
                 continue
             }
@@ -104,15 +112,20 @@ class MeshNode(
             store.markSeen(header.id, header.expiresAtMillis)
             receipts += header.id
             accepted++
+            perOrigin.merge(origin, 1, Int::plus)
+            peerTimes.addLast(nowMillis)
 
             if (header.type == MessageType.SOS && store.isCured(header.id)) continue
-            store.put(StoredMessage(header, envelope, nowMillis, receivedFrom = from, own = false))
+            val stored = StoredMessage(header, envelope, nowMillis, receivedFrom = from, own = false)
+            store.put(stored)
+            if (header.type == MessageType.SOS) newSos += stored
             if (header.type == MessageType.ACK) {
-                applyAck(header.ackFor!!, header.senderSigningKey, header.expiresAtMillis, nowMillis, via = from)
+                applyAck(header.refersTo!!, header.senderSigningKey, header.expiresAtMillis, nowMillis, via = from)
             }
         }
         enforceStorageCap(nowMillis)
-        return ReceiveOutcome(receipts, accepted, duplicates, rejected)
+        // An SOS evicted by the cap in this same call is not reported as stored.
+        return ReceiveOutcome(receipts, accepted, duplicates, rejected, newSos.filter { store.get(it.id) != null })
     }
 
     /** Hop-level receipts from [peer]: own messages move from SAVED to RECEIVED_BY_NODE. */
@@ -173,7 +186,10 @@ class MeshNode(
         }
     }
 
-    /** Evicts expired first, then lowest priority and oldest. Never evicts own unexpired messages. */
+    /**
+     * Evicts expired first, then by type (SOS last, so a flood of other messages cannot push
+     * one out), then lowest priority and oldest. Never evicts own unexpired messages.
+     */
     private fun enforceStorageCap(nowMillis: Long) {
         val all = store.all()
         var excess = all.size - limits.maxStoredMessages
@@ -182,6 +198,7 @@ class MeshNode(
             .filter { !it.own || it.header.expiresAtMillis <= nowMillis }
             .sortedWith(
                 compareByDescending<StoredMessage> { it.header.expiresAtMillis <= nowMillis }
+                    .thenBy { evictionRank(it.header.type) }
                     .thenBy { it.header.priority.code }
                     .thenBy { it.header.createdAtMillis },
             )
@@ -191,9 +208,23 @@ class MeshNode(
             excess--
         }
     }
+
+    /** Lower rank is evicted first. ACKs stay longer than sightings because they stop SOS forwarding. */
+    private fun evictionRank(type: MessageType): Int = when (type) {
+        MessageType.CHECKIN_REQUEST, MessageType.CHECKIN_RESPONSE -> 0
+        MessageType.SIGHTING -> 1
+        MessageType.ACK -> 2
+        MessageType.SOS -> 3
+    }
 }
 
-data class EncounterResult(val sentByA: Int, val sentByB: Int)
+data class EncounterResult(
+    val sentByA: Int,
+    val sentByB: Int,
+    /** SOS messages each side stored for the first time, so callers can create sightings. */
+    val newSosAtA: List<StoredMessage> = emptyList(),
+    val newSosAtB: List<StoredMessage> = emptyList(),
+)
 
 /** Runs one complete sync session between two nodes in memory. */
 object MeshSync {
@@ -206,6 +237,6 @@ object MeshSync {
         val outcomeB = b.receive(toB, a.name, nowMillis)
         b.onReceipts(outcomeA.receipts, a.name, nowMillis)
         a.onReceipts(outcomeB.receipts, b.name, nowMillis)
-        return EncounterResult(sentByA = toB.size, sentByB = toA.size)
+        return EncounterResult(sentByA = toB.size, sentByB = toA.size, newSosAtA = outcomeA.newSos, newSosAtB = outcomeB.newSos)
     }
 }

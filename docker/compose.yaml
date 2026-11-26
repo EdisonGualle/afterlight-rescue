@@ -34,6 +34,10 @@ services:
       DB_URL: jdbc:postgresql://db:5432/afterlight
       DB_USER: afterlight
       DB_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in docker/.env}
+      CONTACTS_KEY: ${CONTACTS_KEY:?Set CONTACTS_KEY in docker/.env}
+      CHALLENGE_SECRET: ${CHALLENGE_SECRET:?Set CHALLENGE_SECRET in docker/.env}
+      RESCUE_CENTER_NAME: ${RESCUE_CENTER_NAME:-}
+      RESCUE_CENTER_PHONE: ${RESCUE_CENTER_PHONE:-}
     ports:
       # Bound to localhost only. 8080 and 8090 are used by other local projects.
       - "127.0.0.1:${BACKEND_PORT:-8180}:8080"

@@ -7,7 +7,13 @@ enum class MessageType(val code: Int) {
     SOS(1),
     ACK(2),
     CHECKIN_REQUEST(3),
-    CHECKIN_RESPONSE(4);
+    CHECKIN_RESPONSE(4),
+
+    /** Signed by the node that received an SOS: "I received SOS [EnvelopeHeader.refersTo] here, at this time". */
+    SIGHTING(5);
+
+    /** ACK and SIGHTING point at an SOS through [EnvelopeHeader.refersTo]; other types must not. */
+    val requiresReference: Boolean get() = this == ACK || this == SIGHTING
 
     companion object {
         fun fromCode(code: Int): MessageType? = entries.firstOrNull { it.code == code }
@@ -40,7 +46,8 @@ class EnvelopeHeader(
     val expiresAtMillis: Long,
     val priority: Priority,
     val maxHops: Int,
-    val ackFor: UUID?,
+    /** Id of the SOS that an ACK or SIGHTING refers to. Null for every other type. */
+    val refersTo: UUID?,
     senderSigningKey: ByteArray,
 ) {
     private val origin = originPseudonym.copyOf()
@@ -65,7 +72,7 @@ class EnvelopeHeader(
             expiresAtMillis == other.expiresAtMillis &&
             priority == other.priority &&
             maxHops == other.maxHops &&
-            ackFor == other.ackFor &&
+            refersTo == other.refersTo &&
             signingKey.contentEquals(other.signingKey)
     }
 

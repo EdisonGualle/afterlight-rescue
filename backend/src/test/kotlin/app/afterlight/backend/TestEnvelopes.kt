@@ -17,6 +17,11 @@ class TestEnvelopes(private val now: Instant) {
     private val signer = Ed25519Sign(keyPair.privateKey)
     private val base64 = Base64.getEncoder()
 
+    /** The device's public signing key, as it would register with the server. */
+    val publicKey: ByteArray get() = keyPair.publicKey.copyOf()
+
+    fun signRaw(bytes: ByteArray): ByteArray = signer.sign(bytes)
+
     fun sos(
         id: UUID = UUID.randomUUID(),
         expiresInMillis: Long = 60 * 60 * 1000,
@@ -32,7 +37,7 @@ class TestEnvelopes(private val now: Instant) {
             expiresAtMillis = now.toEpochMilli() + expiresInMillis,
             priority = Priority.HIGH,
             maxHops = 10,
-            ackFor = null,
+            refersTo = null,
             senderSigningKey = keyPair.publicKey,
         )
         val headerBytes = HeaderCodec.encode(header)

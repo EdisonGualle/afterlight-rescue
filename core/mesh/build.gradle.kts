@@ -20,6 +20,8 @@ kotlin {
 dependencies {
     api(project(":core:protocol"))
 
+    // Only for the end-to-end scenario test with real encryption.
+    testImplementation(project(":core:crypto"))
     testImplementation(libs.kotest.runner.junit5)
     testImplementation(libs.kotest.assertions.core)
     testImplementation(libs.kotest.property)

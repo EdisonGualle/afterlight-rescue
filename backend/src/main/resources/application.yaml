@@ -28,3 +28,11 @@ management:
 
 afterlight:
   purge-interval: PT10M
+  # Secrets: 32 random bytes in Base64 each, from the environment only (see docker/.env.example).
+  contacts-key: ${CONTACTS_KEY}
+  challenge-secret: ${CHALLENGE_SECRET}
+  notifications:
+    daily-limit-per-user: 5
+  rescue-center:
+    name: ${RESCUE_CENTER_NAME:}
+    phone: ${RESCUE_CENTER_PHONE:}

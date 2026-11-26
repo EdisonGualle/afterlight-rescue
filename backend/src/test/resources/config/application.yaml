@@ -1,0 +1,5 @@
+# Test-only values. Loaded in addition to the main application.yaml (classpath:/config/ has
+# higher precedence). These keys protect nothing real; production keys come from the environment.
+afterlight:
+  contacts-key: dGVzdC1vbmx5LWNvbnRhY3RzLWtleS0wMDAwMDAwMDA=
+  challenge-secret: dGVzdC1vbmx5LWNoYWxsZW5nZS1zZWNyZXQtMDAwMDA=

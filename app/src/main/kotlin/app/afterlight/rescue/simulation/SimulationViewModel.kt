@@ -1,6 +1,7 @@
 package app.afterlight.rescue.simulation
 
 import androidx.lifecycle.ViewModel
+import app.afterlight.lifesignal.Answer
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -15,6 +16,10 @@ class SimulationViewModel : ViewModel() {
     fun meetCitizenAndRelay() = update { encounter(MeshSimulation.CITIZEN, MeshSimulation.RELAY) }
     fun meetRelayAndRescuer() = update { encounter(MeshSimulation.RELAY, MeshSimulation.RESCUER) }
     fun acknowledge() = update { acknowledgeAll() }
+    fun watchLowHeartRate() = update { watchReportsLowHeartRate() }
+    fun shaking() = update { phoneMeasuresShaking() }
+    fun answer(value: Answer) = update { answer(value) }
+    fun letCountdownEnd() = update { letCountdownEnd() }
     fun reset() = update { reset() }
 
     private inline fun update(action: MeshSimulation.() -> Unit) {

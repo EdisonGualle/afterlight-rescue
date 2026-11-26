@@ -51,7 +51,7 @@ class HeaderCodecTest : FunSpec({
                     version = 1, id = java.util.UUID.randomUUID(), type = MessageType.SOS,
                     originPseudonym = ByteArray(0), recipientKeyId = byteArrayOf(1),
                     createdAtMillis = NOW, expiresAtMillis = NOW + HOUR, priority = Priority.LOW,
-                    maxHops = 3, ackFor = null, senderSigningKey = ByteArray(32),
+                    maxHops = 3, refersTo = null, senderSigningKey = ByteArray(32),
                 ),
             )
         }

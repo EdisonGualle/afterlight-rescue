@@ -48,6 +48,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import app.afterlight.mesh.DeliveryRecord
 import app.afterlight.mesh.DeliveryState
 import app.afterlight.rescue.R
+import app.afterlight.rescue.ui.InboxCard
 import app.afterlight.rescue.ui.theme.AfterlightTheme
 import java.text.DateFormat
 import java.util.Date
@@ -86,8 +87,9 @@ fun SimulationScreen(modifier: Modifier = Modifier, viewModel: SimulationViewMod
             StepButton(stringResource(R.string.sim_action_meet_bc), enabled = true, highlighted = state.nextStep == SimStep.MEET_BC, onClick = viewModel::meetRelayAndRescuer)
             StepButton(stringResource(R.string.sim_action_acknowledge), enabled = rescuerHasPending, highlighted = state.nextStep == SimStep.ACKNOWLEDGE, onClick = viewModel::acknowledge)
 
+            WearableCard(state, hasSos, viewModel)
             DeliveryCard(state.citizenSos, timeFormat)
-            RescuerInboxCard(state.rescuerInbox, timeFormat)
+            RescuerInboxCard(state, viewModel::acknowledge)
             EventLogCard(state.events, timeFormat)
 
             TextButton(onClick = viewModel::reset, modifier = Modifier.heightIn(min = 48.dp)) {
@@ -258,25 +260,68 @@ private fun DeliveryStep(record: DeliveryRecord, state: DeliveryState, labelRes:
     }
 }
 
+/** What rescuer C sees after decrypting: the same card as real mode, with simulated time. */
 @Composable
-private fun RescuerInboxCard(items: List<SimInboxItem>, timeFormat: DateFormat) {
+private fun RescuerInboxCard(state: SimulationState, onAck: () -> Unit) {
     InfoCard {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(stringResource(R.string.sim_inbox_title), style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
-            if (items.isEmpty()) {
+            if (state.rescuerInbox.isEmpty()) {
                 Text(stringResource(R.string.sim_inbox_empty), color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            items.forEach { item ->
-                val status = stringResource(if (item.acknowledged) R.string.sim_inbox_acknowledged else R.string.sim_inbox_not_acknowledged)
-                val hops = pluralStringResource(R.plurals.sim_hops, item.hops, item.hops)
-                Text(
-                    stringResource(R.string.sim_inbox_item, item.from, timeFormat.format(Date(item.receivedAtMillis)), hops, status),
-                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                )
-            }
+            state.rescuerInbox.forEach { item -> InboxCard(item, state.nowMillis, onAck) }
         }
     }
 }
+
+/**
+ * The wearable path: a simulated watch reading goes through the real LifeSignal rules.
+ * Low reading, then "Are you OK?", then a countdown; only no answer sends an automatic SOS.
+ */
+@Composable
+private fun WearableCard(state: SimulationState, hasSos: Boolean, viewModel: SimulationViewModel) {
+    val wellbeing = state.wellbeing
+    InfoCard {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(stringResource(R.string.sim_watch_title), style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
+            Text(stringResource(R.string.sim_watch_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            val reading = wellbeing.reading
+            Text(
+                if (reading == null) stringResource(R.string.sim_watch_no_data) else stringResource(R.string.sim_watch_reading, reading.bpm, reading.source),
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+            )
+            val action = wellbeing.assessment.action
+            val asked = wellbeing.questionAskedAtMillis != null && wellbeing.answer == null && !hasSos
+            if (asked) {
+                Text(stringResource(R.string.sim_watch_question), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                if (action is app.afterlight.lifesignal.Action.Countdown) {
+                    Text(stringResource(R.string.sim_watch_countdown, action.remainingMillis / 1000))
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = { viewModel.answer(app.afterlight.lifesignal.Answer.OK) }, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.sim_watch_ok)) }
+                    OutlinedButton(onClick = { viewModel.answer(app.afterlight.lifesignal.Answer.NEED_HELP) }, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.sim_watch_help)) }
+                }
+                OutlinedButton(onClick = viewModel::letCountdownEnd, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(stringResource(R.string.sim_watch_no_answer)) }
+            } else if (!hasSos) {
+                OutlinedButton(onClick = viewModel::watchLowHeartRate, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(stringResource(R.string.sim_watch_low)) }
+            }
+            if (!hasSos) {
+                OutlinedButton(onClick = viewModel::shaking, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(stringResource(R.string.sim_watch_shaking)) }
+            }
+            Text(stringResource(R.string.sim_watch_status, statusText(wellbeing.assessment.status)), style = MaterialTheme.typography.bodySmall)
+        }
+    }
+}
+
+@Composable
+private fun statusText(status: app.afterlight.lifesignal.WellbeingStatus): String = stringResource(
+    when (status) {
+        app.afterlight.lifesignal.WellbeingStatus.CONFIRMED_BY_USER -> R.string.status_confirmed_by_user
+        app.afterlight.lifesignal.WellbeingStatus.HELP_REQUESTED -> R.string.status_help_requested
+        app.afterlight.lifesignal.WellbeingStatus.POSTPONED -> R.string.status_postponed
+        app.afterlight.lifesignal.WellbeingStatus.UNCONFIRMED -> R.string.status_unconfirmed
+    },
+)
 
 @Composable
 private fun EventLogCard(events: List<SimEvent>, timeFormat: DateFormat) {
@@ -301,6 +346,12 @@ private fun eventText(event: SimEvent): String {
         SimEventKind.RESET -> stringResource(R.string.sim_log_reset)
         SimEventKind.SOS_CREATED -> stringResource(R.string.sim_log_sos_created)
         SimEventKind.ACK_CREATED -> stringResource(R.string.sim_log_ack_created)
+        SimEventKind.AUTO_SOS_CREATED -> stringResource(R.string.sim_log_auto_sos)
+        SimEventKind.SIGHTING_CREATED -> stringResource(R.string.sim_log_sighting)
+        SimEventKind.WATCH_READING -> stringResource(R.string.sim_log_watch)
+        SimEventKind.QUESTION_ASKED -> stringResource(R.string.sim_log_question)
+        SimEventKind.ANSWERED -> stringResource(R.string.sim_log_answered)
+        SimEventKind.TIME_PASSED -> stringResource(R.string.sim_log_time_passed)
         SimEventKind.ENCOUNTER -> stringResource(
             R.string.sim_log_encounter,
             labels[event.from],

@@ -19,6 +19,8 @@ dependencyResolutionManagement {
             content {
                 includeGroupByRegex("com\\.android.*")
                 includeGroupByRegex("com\\.google\\.android.*")
+                // Unified Test Platform, used by AGP to run instrumented tests on emulators and phones.
+                includeGroupByRegex("com\\.google\\.testing\\.platform.*")
                 includeGroupByRegex("androidx.*")
             }
         }
@@ -30,5 +32,7 @@ rootProject.name = "afterlight-rescue"
 
 include(":core:protocol")
 include(":core:mesh")
+include(":core:crypto")
+include(":core:lifesignal")
 include(":backend")
 include(":app")

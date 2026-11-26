@@ -17,7 +17,22 @@ class SyncServiceTest {
 
     private val now = Instant.parse("2026-11-24T15:00:00Z")
     private val store = InMemoryEnvelopeStore()
-    private val service = SyncService(EnvelopeValidator(TinkSignatureVerifier), store, Clock.fixed(now, ZoneOffset.UTC))
+    private val notified = mutableListOf<UUID>()
+    private val service = SyncService(EnvelopeValidator(TinkSignatureVerifier), store, Clock.fixed(now, ZoneOffset.UTC)) { notified += it.id }
+
+    @Test
+    fun `the listener runs once per new envelope, never for duplicates`() {
+        val envelope = envelopes.sos()
+        service.ingest(listOf(envelope, envelope))
+        service.ingest(listOf(envelope))
+        assertEquals(1, notified.size)
+    }
+
+    @Test
+    fun `a failing listener does not fail the upload`() {
+        val failing = SyncService(EnvelopeValidator(TinkSignatureVerifier), InMemoryEnvelopeStore(), Clock.fixed(now, ZoneOffset.UTC)) { error("provider down") }
+        assertEquals(SyncStatus.ACCEPTED, failing.ingest(listOf(envelopes.sos())).single().status)
+    }
     private val envelopes = TestEnvelopes(now)
 
     @Test

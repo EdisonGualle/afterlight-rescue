@@ -28,7 +28,7 @@ class EnvelopeFactory(
         maxHops: Int = DEFAULT_MAX_HOPS,
         id: UUID = UUID.randomUUID(),
     ): Envelope = build(
-        header(id, MessageType.SOS, recipientKeyId, nowMillis, ttlMillis, Priority.HIGH, maxHops, ackFor = null),
+        header(id, MessageType.SOS, recipientKeyId, nowMillis, ttlMillis, Priority.HIGH, maxHops, refersTo = null),
         encryptedPayload,
     )
 
@@ -36,8 +36,27 @@ class EnvelopeFactory(
     fun ack(sos: EnvelopeHeader, nowMillis: Long, maxHops: Int = DEFAULT_MAX_HOPS): Envelope {
         val ttl = (sos.expiresAtMillis - nowMillis).coerceAtLeast(MIN_ACK_TTL_MILLIS)
         return build(
-            header(UUID.randomUUID(), MessageType.ACK, sos.originPseudonym, nowMillis, ttl, Priority.HIGH, maxHops, ackFor = sos.id),
+            header(UUID.randomUUID(), MessageType.ACK, sos.originPseudonym, nowMillis, ttl, Priority.HIGH, maxHops, refersTo = sos.id),
             ByteArray(0),
+        )
+    }
+
+    /**
+     * SIGHTING for [sos]: "this node received it here, at this time". Signed by this node, addressed
+     * to the same recipient as the SOS, and never longer-lived than the SOS (mesh-network R9).
+     * [encryptedPayload] must be a sealed [app.afterlight.protocol.SightingPayload] bound to [id].
+     */
+    fun sighting(
+        sos: EnvelopeHeader,
+        encryptedPayload: ByteArray,
+        nowMillis: Long,
+        maxHops: Int = DEFAULT_MAX_HOPS,
+        id: UUID = UUID.randomUUID(),
+    ): Envelope {
+        val ttl = (sos.expiresAtMillis - nowMillis).coerceAtLeast(MIN_ACK_TTL_MILLIS)
+        return build(
+            header(id, MessageType.SIGHTING, sos.recipientKeyId, nowMillis, ttl, Priority.NORMAL, maxHops, refersTo = sos.id),
+            encryptedPayload,
         )
     }
 
@@ -49,7 +68,7 @@ class EnvelopeFactory(
         ttlMillis: Long,
         priority: Priority,
         maxHops: Int,
-        ackFor: UUID?,
+        refersTo: UUID?,
     ) = EnvelopeHeader(
         version = HeaderCodec.CURRENT_VERSION,
         id = id,
@@ -60,7 +79,7 @@ class EnvelopeFactory(
         expiresAtMillis = nowMillis + ttlMillis,
         priority = priority,
         maxHops = maxHops,
-        ackFor = ackFor,
+        refersTo = refersTo,
         senderSigningKey = signer.publicKey,
     )
 

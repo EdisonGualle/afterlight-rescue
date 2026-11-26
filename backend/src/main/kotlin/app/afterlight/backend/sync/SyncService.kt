@@ -1,6 +1,8 @@
 package app.afterlight.backend.sync
 
+import app.afterlight.backend.notify.NewEnvelopeListener
 import app.afterlight.protocol.Envelope
+import app.afterlight.protocol.EnvelopeHeader
 import app.afterlight.protocol.EnvelopeValidator
 import app.afterlight.protocol.ValidationResult
 import org.slf4j.LoggerFactory
@@ -13,6 +15,8 @@ class SyncService(
     private val validator: EnvelopeValidator,
     private val store: EnvelopeStore,
     private val clock: Clock,
+    /** Runs only for envelopes stored for the first time, so many uploads of one SOS notify once. */
+    private val listener: NewEnvelopeListener,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
@@ -39,11 +43,21 @@ class SyncService(
             is ValidationResult.Valid -> {
                 val id = result.header.id.toString()
                 if (store.insertIfAbsent(result.header, envelope, now)) {
+                    notifySafely(result.header)
                     SyncResult(index, id, SyncStatus.ACCEPTED)
                 } else {
                     SyncResult(index, id, SyncStatus.DUPLICATE)
                 }
             }
+        }
+    }
+
+    /** A failing notification never makes the upload fail: the envelope is already stored. */
+    private fun notifySafely(header: EnvelopeHeader) {
+        try {
+            listener.onNewEnvelope(header)
+        } catch (e: RuntimeException) {
+            log.warn("new-envelope listener failed error={}", e.javaClass.simpleName)
         }
     }
 
