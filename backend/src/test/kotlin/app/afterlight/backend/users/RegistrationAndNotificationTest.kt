@@ -114,7 +114,7 @@ class RegistrationAndNotificationTest {
     @Test
     fun `the SMS template has no free text, no location and no health claim`() {
         val text = SosAlert(UUID.randomUUID(), "Ana", now, emptyList()).smsText()
-        assertEquals("AFTERLIGHT: Ana sent an SOS at 2026-11-25 15:00 UTC. If you cannot reach them, call 911. This is an automatic message.", text)
+        assertEquals("AFTERLIGHT: Ana sent an SOS at 2026-11-25 15:00 UTC. If you cannot reach them, call your local emergency number. This is an automatic message.", text)
         listOf("safe", "injur", "dead", "alive", "unconscious").forEach { assertFalse(text.lowercase().contains(it)) }
     }
 

@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AFTERLIGHT · Rescue center</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header>
+    <h1>AFTERLIGHT <span>Rescue center</span></h1>
+    <p class="note">Routing metadata only. Names, positions and readings are encrypted for the paired rescuer and are never visible here. The app does not diagnose: verify in person or call your emergency number.</p>
+  </header>
+
+  <section id="login" hidden>
+    <form id="login-form">
+      <label for="token">Dashboard token (DASHBOARD_TOKEN in docker/.env)</label>
+      <input id="token" type="password" autocomplete="off" required>
+      <button type="submit">Open dashboard</button>
+    </form>
+    <p id="login-error" class="error" role="alert"></p>
+  </section>
+
+  <main id="app" hidden>
+    <section class="cards" aria-label="Summary">
+      <div class="card"><span id="active">–</span><small>Active SOS</small></div>
+      <div class="card"><span id="acked">–</span><small>Confirmed by a rescuer</small></div>
+      <div class="card"><span id="sent">–</span><small>Contacts notified</small></div>
+      <div class="card warn"><span id="failed">–</span><small>Notifications failed</small></div>
+      <div class="card"><span id="pending">–</span><small>Events waiting for Kafka</small></div>
+      <div class="card"><span id="users">–</span><small>Registered people</small></div>
+    </section>
+
+    <section>
+      <h2>Requests for help <small id="updated" aria-live="polite"></small></h2>
+      <table>
+        <thead>
+          <tr>
+            <th scope="col">Received</th>
+            <th scope="col">Sent by the person</th>
+            <th scope="col">Phone hops</th>
+            <th scope="col">Sightings</th>
+            <th scope="col">Rescuer</th>
+            <th scope="col">Contacts</th>
+            <th scope="col">Id</th>
+          </tr>
+        </thead>
+        <tbody id="rows"></tbody>
+      </table>
+      <p id="empty" hidden>No active requests.</p>
+      <p id="error" class="error" role="alert"></p>
+    </section>
+    <button id="logout" type="button">Forget token</button>
+  </main>
+  <script src="app.js"></script>
+</body>
+</html>

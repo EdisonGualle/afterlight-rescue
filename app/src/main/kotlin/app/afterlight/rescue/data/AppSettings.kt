@@ -11,28 +11,6 @@ import org.json.JSONObject
 import java.security.MessageDigest
 import java.util.UUID
 
-/** Cuts [value] to at most [maxBytes] of UTF-8 without splitting a character. */
-fun truncateUtf8(value: String, maxBytes: Int): String {
-    val out = StringBuilder()
-    var used = 0
-    var i = 0
-    while (i < value.length) {
-        val codePoint = value.codePointAt(i)
-        val chars = Character.charCount(codePoint)
-        // Lone surrogates cannot be encoded faithfully, so they are dropped.
-        if (chars == 1 && Character.isSurrogate(value[i])) { i++; continue }
-        val bytes = String(Character.toChars(codePoint)).toByteArray(Charsets.UTF_8).size
-        if (used + bytes > maxBytes) break
-        out.appendCodePoint(codePoint)
-        used += bytes
-        i += chars
-    }
-    return out.toString()
-}
-
-/** E.164 check shared with the server (RegistrationContact.PHONE). */
-fun isE164(phone: String): Boolean = app.afterlight.protocol.RegistrationContact.PHONE.matches(phone)
-
 enum class Role { CITIZEN, RESCUER, FIXED_NODE }
 
 /**
@@ -150,15 +128,92 @@ class AppSettings(context: Context) {
                 .putInt("last_src", value.source.code).putLong("last_at", value.measuredAtMillis).apply()
         }
 
+    /**
+     * People paired by code (family). Their SOS is sealed to me and mine to them, and we can ask
+     * each other "Are you OK?" over the mesh. Up to [MAX_PEOPLE], so with the rescuer an SOS has at
+     * most four recipients (PayloadSealer.MAX_RECIPIENTS).
+     */
+    var people: List<Person>
+        get() {
+            val array = runCatching { JSONArray(prefs.getString("people", "[]")) }.getOrDefault(JSONArray())
+            return (0 until array.length()).mapNotNull { i ->
+                val o = array.getJSONObject(i)
+                RescuerPairing.parseOrNull(o.optString("code"))?.let { Person(o.optString("name"), it) }
+            }
+        }
+        set(value) {
+            val array = JSONArray()
+            value.distinctBy { it.pairing.code() }.take(MAX_PEOPLE).forEach { array.put(JSONObject().put("name", it.name).put("code", it.pairing.code())) }
+            prefs.edit().putString("people", array.toString()).apply()
+        }
+
+    /** Watch monitoring through Health Connect, off until the person turns it on. */
+    var watchMonitoring: Boolean
+        get() = prefs.getBoolean("watch_monitoring", false)
+        set(value) = prefs.edit().putBoolean("watch_monitoring", value).apply()
+
+    var wellbeingMemory: app.afterlight.rescue.wellbeing.WellbeingMemory
+        get() {
+            val asked = prefs.getLong("wb_asked", -1).takeIf { it >= 0 }
+            val answer = prefs.getString("wb_answer", null)?.let { runCatching { app.afterlight.lifesignal.Answer.valueOf(it) }.getOrNull() }
+            val answeredAt = prefs.getLong("wb_answered_at", 0)
+            return app.afterlight.rescue.wellbeing.WellbeingMemory(asked, answer?.let { app.afterlight.lifesignal.UserAnswer(it, answeredAt) })
+        }
+        set(value) {
+            val edit = prefs.edit()
+            value.questionAskedAtMillis?.let { edit.putLong("wb_asked", it) } ?: edit.remove("wb_asked")
+            value.answer?.let { edit.putString("wb_answer", it.answer.name).putLong("wb_answered_at", it.atMillis) } ?: edit.remove("wb_answer").remove("wb_answered_at")
+            edit.apply()
+        }
+
+    var escalation: app.afterlight.rescue.notify.EscalationState?
+        get() {
+            val id = prefs.getString("esc_sos", null) ?: return null
+            return app.afterlight.rescue.notify.EscalationState(id, prefs.getBoolean("esc_sms", false), prefs.getLong("esc_sms_at", 0), prefs.getBoolean("esc_call", false))
+        }
+        set(value) {
+            val edit = prefs.edit()
+            if (value == null) {
+                edit.remove("esc_sos").remove("esc_sms").remove("esc_sms_at").remove("esc_call")
+            } else {
+                edit.putString("esc_sos", value.sosId).putBoolean("esc_sms", value.smsSent).putLong("esc_sms_at", value.lastSmsAttemptMillis).putBoolean("esc_call", value.callPlaced)
+            }
+            // commit: the SMS-sent flag must survive a crash right after sending, or the SMS repeats.
+            edit.commit()
+        }
+
+    /** User-set emergency number; blank means "from the country of the network or SIM". */
+    var emergencyOverride: String
+        get() = prefs.getString("emergency_override", "").orEmpty()
+        set(value) = prefs.edit().putString("emergency_override", value.trim()).apply()
+
     /** Id of this person's latest SOS, so its timeline survives restarts. */
     val ownSosId: java.util.UUID?
         get() = prefs.getString("own_sos_id", null)?.let { runCatching { java.util.UUID.fromString(it) }.getOrNull() }
 
-    fun rememberOwnSos(id: java.util.UUID) = prefs.edit().putString("own_sos_id", id.toString()).apply()
+    /**
+     * Trigger and creation time of the latest SOS. Kept apart because the SOS itself is sealed to
+     * others and this phone may not be able to open it; the escalation needs both.
+     */
+    val ownSosTrigger: app.afterlight.protocol.SosTrigger?
+        get() = prefs.getString("own_sos_trigger", null)?.let { runCatching { app.afterlight.protocol.SosTrigger.valueOf(it) }.getOrNull() }
+
+    val ownSosCreatedAt: Long?
+        get() = prefs.getLong("own_sos_at", -1).takeIf { it >= 0 }
+
+    fun rememberOwnSos(id: java.util.UUID, trigger: app.afterlight.protocol.SosTrigger, atMillis: Long) {
+        prefs.edit().putString("own_sos_id", id.toString()).putString("own_sos_trigger", trigger.name).putLong("own_sos_at", atMillis).commit()
+    }
 
     fun erase() = prefs.edit().clear().apply()
 
     companion object {
         const val MAX_FAMILY = 3
+        const val MAX_PEOPLE = 3
     }
+}
+
+/** A family member paired by code. [name] is what this person typed when adding them. */
+data class Person(val name: String, val pairing: RescuerPairing) {
+    override fun toString(): String = "Person(redacted)"
 }

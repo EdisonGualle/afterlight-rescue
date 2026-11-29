@@ -6,6 +6,7 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ApplicationProvider
@@ -99,7 +100,33 @@ class AppFlowTest {
         compose.waitUntilAtLeastOneExists(hasText("SOS from Ana"), 5_000)
         compose.onNodeWithText("Received near \"Platform 2, Central station (simulated)\"", substring = true).performScrollTo()
         compose.onNodeWithText("No current position", substring = true).performScrollTo()
-        compose.onNodeWithText("The app does not diagnose. Verify in person or call 911.").performScrollTo()
+        compose.onNodeWithText("The app does not diagnose", substring = true).performScrollTo()
+        compose.onNodeWithText("Follow up first").performScrollTo()
+    }
+
+    @Test
+    fun watchPathAsksFirstAndNeedHelpCreatesTheSos() {
+        val health = app.afterlight.rescue.health.HealthReader(ApplicationProvider.getApplicationContext())
+        org.junit.Assume.assumeTrue(health.status() == app.afterlight.rescue.health.HealthStatus.AVAILABLE)
+        org.junit.Assume.assumeTrue("the test reading exists only in debug builds", health.canWriteTestData())
+        HealthAndQrTest.grantHealthPermissions()
+        openRealModeAsPerson()
+        compose.onNodeWithText("Watch monitoring").performScrollTo()
+        // The watch switch is the first toggle on the screen (the consent checkbox comes later, in Setup).
+        compose.onAllNodes(androidx.compose.ui.test.isToggleable()).onFirst().performScrollTo().performClick()
+        compose.waitUntilAtLeastOneExists(hasText("Debug build: write a 42 bpm test reading", substring = true), 10_000)
+        compose.onNodeWithText("Debug build: write a 42 bpm test reading", substring = true).performScrollTo().performClick()
+        compose.waitUntilAtLeastOneExists(hasText("Automatic SOS in", substring = true), 10_000)
+        compose.onAllNodes(hasText("I need help")).onFirst().performScrollTo().performClick()
+        compose.waitUntilAtLeastOneExists(hasText("Saved on this phone: At", substring = true), 10_000)
+    }
+
+    @Test
+    fun peopleSectionShowsMyCodeAsQr() {
+        openRealModeAsPerson()
+        compose.onNodeWithText("My people").performScrollTo()
+        compose.onNode(androidx.compose.ui.test.hasContentDescription("Pairing QR code")).performScrollTo()
+        compose.onNodeWithText("Fingerprint:", substring = true).performScrollTo()
     }
 
     private fun androidx.compose.ui.test.junit4.ComposeTestRule.onAllNodesWithTextCount(text: String, substring: Boolean) =

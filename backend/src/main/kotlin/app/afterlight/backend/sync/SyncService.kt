@@ -2,11 +2,11 @@ package app.afterlight.backend.sync
 
 import app.afterlight.backend.notify.NewEnvelopeListener
 import app.afterlight.protocol.Envelope
-import app.afterlight.protocol.EnvelopeHeader
 import app.afterlight.protocol.EnvelopeValidator
 import app.afterlight.protocol.ValidationResult
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
+import org.springframework.transaction.support.TransactionOperations
 import java.time.Clock
 import java.util.Base64
 
@@ -15,8 +15,13 @@ class SyncService(
     private val validator: EnvelopeValidator,
     private val store: EnvelopeStore,
     private val clock: Clock,
-    /** Runs only for envelopes stored for the first time, so many uploads of one SOS notify once. */
+    /**
+     * Runs only for envelopes stored for the first time, inside the same transaction as the insert
+     * (it writes the outbox event). If it fails, the insert is rolled back and the upload fails, so
+     * the phone retries later; an SOS is never stored without its notification event.
+     */
     private val listener: NewEnvelopeListener,
+    private val tx: TransactionOperations,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
@@ -42,22 +47,11 @@ class SyncService(
             is ValidationResult.Invalid -> SyncResult(index, null, SyncStatus.REJECTED, result.reason.name)
             is ValidationResult.Valid -> {
                 val id = result.header.id.toString()
-                if (store.insertIfAbsent(result.header, envelope, now)) {
-                    notifySafely(result.header)
-                    SyncResult(index, id, SyncStatus.ACCEPTED)
-                } else {
-                    SyncResult(index, id, SyncStatus.DUPLICATE)
-                }
+                val inserted = tx.execute {
+                    store.insertIfAbsent(result.header, envelope, now).also { if (it) listener.onNewEnvelope(result.header) }
+                } == true
+                SyncResult(index, id, if (inserted) SyncStatus.ACCEPTED else SyncStatus.DUPLICATE)
             }
-        }
-    }
-
-    /** A failing notification never makes the upload fail: the envelope is already stored. */
-    private fun notifySafely(header: EnvelopeHeader) {
-        try {
-            listener.onNewEnvelope(header)
-        } catch (e: RuntimeException) {
-            log.warn("new-envelope listener failed error={}", e.javaClass.simpleName)
         }
     }
 

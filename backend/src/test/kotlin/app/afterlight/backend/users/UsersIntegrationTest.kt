@@ -81,16 +81,27 @@ class UsersIntegrationTest {
         }
 
         val sos = device.sos()
-        val before = captured.alerts.size
         val statuses = (1..3).map { sync.ingest(listOf(sos)).single().status }
-
         assertEquals(listOf(SyncStatus.ACCEPTED, SyncStatus.DUPLICATE, SyncStatus.DUPLICATE), statuses)
-        assertEquals(before + 1, captured.alerts.size)
-        assertEquals("Ana", captured.alerts.last().displayName)
+
+        // Notifications go through the outbox relay, so they arrive shortly after the upload.
+        val sosId = Base64.getDecoder().decode(sos.headerBytes).let { app.afterlight.protocol.HeaderCodec.decode(it).id }
+        awaitTrue { captured.alerts.any { it.sosId == sosId } }
+        Thread.sleep(1_000)
+        assertEquals(1, captured.alerts.count { it.sosId == sosId })
+        assertEquals("Ana", captured.alerts.first { it.sosId == sosId }.displayName)
         // Phone numbers are not stored in clear text.
         val clear = jdbc.sql("SELECT count(*) FROM contacts WHERE position('+593991234567' in encode(phone_enc, 'escape')) > 0")
             .query(Int::class.java).single()
         assertEquals(0, clear)
+    }
+
+    private fun awaitTrue(timeoutMillis: Long = 10_000, condition: () -> Boolean) {
+        val deadline = System.currentTimeMillis() + timeoutMillis
+        while (!condition()) {
+            check(System.currentTimeMillis() < deadline) { "condition not met within $timeoutMillis ms" }
+            Thread.sleep(100)
+        }
     }
 
     @Test

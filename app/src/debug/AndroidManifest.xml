@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Debug builds only: lets the app write a test heart-rate reading to Health Connect, so the watch
+     path can be demonstrated and tested without a watch. Release builds never write health data. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.health.WRITE_HEART_RATE" />
+</manifest>

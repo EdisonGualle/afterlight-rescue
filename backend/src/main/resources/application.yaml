@@ -9,6 +9,22 @@ spring:
   jackson:
     deserialization:
       fail-on-unknown-properties: true
+  # Used only when afterlight.messaging.mode=kafka.
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.ByteArraySerializer
+      acks: all
+      properties:
+        enable.idempotence: true
+    consumer:
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.ByteArrayDeserializer
+      auto-offset-reset: earliest
+      enable-auto-commit: false
+    listener:
+      ack-mode: record
 
 server:
   shutdown: graceful
@@ -28,6 +44,13 @@ management:
 
 afterlight:
   purge-interval: PT10M
+  # kafka: outbox -> Kafka -> notification consumer. direct: same flow in-process, no broker.
+  messaging:
+    mode: ${AFTERLIGHT_MESSAGING_MODE:direct}
+  outbox:
+    poll-interval: PT0.5S
+  # Bearer token for /api/v1/dashboard. Empty disables the dashboard API.
+  dashboard-token: ${DASHBOARD_TOKEN:}
   # Secrets: 32 random bytes in Base64 each, from the environment only (see docker/.env.example).
   contacts-key: ${CONTACTS_KEY}
   challenge-secret: ${CHALLENGE_SECRET}

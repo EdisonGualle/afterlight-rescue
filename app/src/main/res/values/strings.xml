@@ -131,7 +131,7 @@
     <string name="real_call_emergency">Call %1$s</string>
     <string name="real_text_family">Text my contacts</string>
     <string name="real_call_family">Call %1$s</string>
-    <string name="sms_template">AFTERLIGHT: %1$s sent an SOS at %2$s. If you cannot reach them, call 911. This is an automatic message.</string>
+    <string name="sms_template">AFTERLIGHT: %1$s sent an SOS at %2$s. If you cannot reach them, call %3$s. This is an automatic message.</string>
     <string name="sms_someone">Someone</string>
     <!-- Rescuer -->
     <string name="rescuer_pairing_title">Your pairing code</string>
@@ -151,7 +151,7 @@
     <string name="inbox_heart_rate">Heart rate %1$d bpm, measured %2$s ago (%3$s)</string>
     <string name="inbox_steps">%1$d steps, measured until %2$s ago (%3$s)</string>
     <string name="inbox_shaking">Strong phone shaking measured at %1$s (context only)</string>
-    <string name="inbox_disclaimer">The app does not diagnose. Verify in person or call 911.</string>
+    <string name="inbox_disclaimer">The app does not diagnose. Verify in person or call %1$s.</string>
     <string name="inbox_ack">Confirm receipt</string>
     <string name="source_gnss">GPS</string>
     <string name="source_network">network</string>
@@ -188,6 +188,59 @@
     <string name="setup_erase">Erase all data and keys</string>
     <string name="setup_erase_confirm">This deletes every message, contact, pairing and key on this phone.</string>
     <string name="setup_erase_yes">Erase</string>
+    <!-- Triage -->
+    <string name="triage_high">Follow up first</string>
+    <string name="triage_medium">Follow up</string>
+    <string name="triage_low">Already confirmed</string>
+    <!-- Watch -->
+    <string name="watch_title">Watch monitoring</string>
+    <string name="watch_hint">Reads heart rate from Health Connect (Wear OS, Samsung, Fitbit and others). An out-of-range reading asks \"Are you OK?\"; only no answer sends an SOS.</string>
+    <string name="watch_hc_unavailable">Health Connect is not available on this phone. The app works without watch data.</string>
+    <string name="watch_hc_update">Update Health Connect from the Play Store to read watch data.</string>
+    <string name="watch_grant">Allow reading heart rate and steps</string>
+    <string name="watch_needs_relay">Watch monitoring runs while the relay is on.</string>
+    <string name="watch_no_data">No recent heart-rate data. Missing data is never an alarm.</string>
+    <string name="watch_latest">Heart rate %1$d bpm, measured %2$d min ago (%3$s)</string>
+    <string name="watch_debug_reading">Debug build: write a 42 bpm test reading to Health Connect</string>
+    <string name="wb_channel_name">Are you OK?</string>
+    <string name="wb_channel_description">Asks you after an out-of-range watch reading, and shows questions from your people.</string>
+    <string name="wb_notification_title">Are you OK?</string>
+    <string name="wb_notification_text">Your watch reported an out-of-range reading. An SOS is sent in %1$d s if you do not answer.</string>
+    <!-- Escalation -->
+    <string name="esc_no_contacts">No emergency contacts: add one in Setup to text them automatically.</string>
+    <string name="esc_no_permission">Automatic SMS is off (permission not granted). Use \"Text my contacts\" below.</string>
+    <string name="esc_sms_waiting">Your contacts will be texted as soon as there is a signal.</string>
+    <string name="esc_sms_retrying">No signal for the SMS yet; retrying every minute.</string>
+    <string name="esc_sms_sent">Your contacts were texted (confirmed by the network).</string>
+    <string name="esc_call_placed">The first contact was called on speaker.</string>
+    <!-- People and check-ins -->
+    <string name="people_title">My people</string>
+    <string name="people_hint">Pair with family by exchanging codes. Their SOS reaches you over the mesh, yours reaches them, and you can ask each other \"Are you OK?\" without Internet.</string>
+    <string name="people_my_code">My code</string>
+    <string name="people_my_code_hint">Let your people scan or paste this code. Compare the fingerprint on both screens.</string>
+    <string name="people_code">Their code (AL1:…)</string>
+    <string name="people_is_me">This is your own code.</string>
+    <string name="people_add">Add person</string>
+    <string name="people_ask">Ask: are you OK?</string>
+    <string name="people_never_asked">Not asked yet.</string>
+    <string name="people_unconfirmed">Asked at %1$s. No answer yet: wellbeing unconfirmed.</string>
+    <string name="people_answer_ok">Answered \"I\'m OK\" at %1$s.</string>
+    <string name="people_answer_help">Answered \"I need help\" at %1$s. An SOS was created.</string>
+    <string name="people_answer_later">Answered \"Later\" at %1$s. Wellbeing unconfirmed.</string>
+    <string name="people_sos_title">SOS from my people</string>
+    <string name="checkin_from_known">%1$s asks: are you OK? (%2$s)</string>
+    <string name="checkin_from_unknown">Someone not in your people (\"%1$s\") asks: are you OK? (%2$s)</string>
+    <string name="checkin_later">Later</string>
+    <string name="checkin_notification_title">%1$s asks: are you OK?</string>
+    <string name="checkin_notification_text">Open AFTERLIGHT to answer.</string>
+    <string name="pairing_scan">Scan QR</string>
+    <string name="pairing_qr_description">Pairing QR code</string>
+    <string name="setup_family_hint">Texted and called from this phone when it has a signal. Also registered with the server if you choose.</string>
+    <string name="setup_emergency">Emergency number (now %1$s; leave empty for automatic)</string>
+    <string name="problem_checkin_failed">The check-in could not be sent or answered. Try again.</string>
+    <!-- Privacy policy (Health Connect requires it) -->
+    <string name="privacy_title">Privacy</string>
+    <string name="privacy_text">AFTERLIGHT reads heart rate and steps from Health Connect only when you turn on watch monitoring. Readings stay on this phone unless you send an SOS or answer a check-in, and then they travel encrypted for your paired rescuer and people only. Phones that relay your SOS cannot read it. The optional server stores encrypted messages and, if you register, your contacts encrypted at rest. The app never diagnoses and never declares anyone safe.</string>
     <!-- Problems shown instead of crashing -->
     <string name="problem_sos_failed">The SOS could not be created. Try again, and call your emergency number if you can.</string>
     <string name="problem_ack_failed">The confirmation could not be signed. Try again.</string>

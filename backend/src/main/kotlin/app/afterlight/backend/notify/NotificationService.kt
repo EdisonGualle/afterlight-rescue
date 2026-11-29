@@ -15,7 +15,7 @@ import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.util.UUID
 
-/** Called by the sync service for every envelope stored for the first time. */
+/** Called by the sync service, inside its transaction, for every envelope stored for the first time. */
 fun interface NewEnvelopeListener {
     fun onNewEnvelope(header: EnvelopeHeader)
 }
@@ -25,7 +25,8 @@ class SosAlert(val sosId: UUID, val displayName: String, val createdAt: Instant,
     /** Fixed template: no free text from the sender, no health data, no location. */
     fun smsText(): String =
         "AFTERLIGHT: $displayName sent an SOS at ${TIME.format(createdAt)} UTC. " +
-            "If you cannot reach them, call 911. This is an automatic message."
+            // The server does not know the person's country, so it names no specific number.
+            "If you cannot reach them, call your local emergency number. This is an automatic message."
 
     override fun toString(): String = "SosAlert(sosId=$sosId, contacts=${contacts.size})"
 
@@ -99,10 +100,11 @@ class NotificationService(
     private val clock: Clock,
     private val dailyLimit: Int,
     private val rescueCenter: Contact?,
-) : NewEnvelopeListener {
+) {
     private val log = LoggerFactory.getLogger(javaClass)
 
-    override fun onNewEnvelope(header: EnvelopeHeader) {
+    /** Idempotent: the same SOS delivered twice (Kafka is at-least-once) notifies once. */
+    fun onNewEnvelope(header: EnvelopeHeader) {
         if (header.type != MessageType.SOS) return
         val user = users.findBySigningKey(header.senderSigningKey) ?: return
         val now = clock.instant()

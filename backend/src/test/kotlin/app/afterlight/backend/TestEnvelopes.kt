@@ -22,22 +22,27 @@ class TestEnvelopes(private val now: Instant) {
 
     fun signRaw(bytes: ByteArray): ByteArray = signer.sign(bytes)
 
+    /** ACK or SIGHTING for [sosId], signed by this device. */
+    fun referring(type: MessageType, sosId: UUID): EnvelopeDto = sos(type = type, refersTo = sosId)
+
     fun sos(
         id: UUID = UUID.randomUUID(),
         expiresInMillis: Long = 60 * 60 * 1000,
         hopCount: Int = 0,
+        type: MessageType = MessageType.SOS,
+        refersTo: UUID? = null,
     ): EnvelopeDto {
         val header = EnvelopeHeader(
             version = HeaderCodec.CURRENT_VERSION,
             id = id,
-            type = MessageType.SOS,
+            type = type,
             originPseudonym = byteArrayOf(1, 2, 3, 4),
             recipientKeyId = byteArrayOf(5, 6, 7, 8),
             createdAtMillis = now.toEpochMilli() - 1_000,
             expiresAtMillis = now.toEpochMilli() + expiresInMillis,
             priority = Priority.HIGH,
             maxHops = 10,
-            refersTo = null,
+            refersTo = refersTo,
             senderSigningKey = keyPair.publicKey,
         )
         val headerBytes = HeaderCodec.encode(header)

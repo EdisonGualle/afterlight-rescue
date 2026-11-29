@@ -12,8 +12,11 @@ enum class MessageType(val code: Int) {
     /** Signed by the node that received an SOS: "I received SOS [EnvelopeHeader.refersTo] here, at this time". */
     SIGHTING(5);
 
-    /** ACK and SIGHTING point at an SOS through [EnvelopeHeader.refersTo]; other types must not. */
-    val requiresReference: Boolean get() = this == ACK || this == SIGHTING
+    /**
+     * ACK and SIGHTING point at an SOS, CHECKIN_RESPONSE at its CHECKIN_REQUEST, through
+     * [EnvelopeHeader.refersTo]. Other types must not carry a reference.
+     */
+    val requiresReference: Boolean get() = this == ACK || this == SIGHTING || this == CHECKIN_RESPONSE
 
     companion object {
         fun fromCode(code: Int): MessageType? = entries.firstOrNull { it.code == code }

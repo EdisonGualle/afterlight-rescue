@@ -2,12 +2,20 @@ package app.afterlight.rescue.mesh
 
 import android.content.Context
 import app.afterlight.crypto.PayloadSealer
+import app.afterlight.crypto.RecipientKeys
+import app.afterlight.lifesignal.Answer
+import app.afterlight.lifesignal.HeartRateSample
+import app.afterlight.lifesignal.WellbeingSettings
+import app.afterlight.lifesignal.WellbeingStatus
 import app.afterlight.mesh.DeliveryRecord
 import app.afterlight.mesh.DeliveryState
 import app.afterlight.mesh.EnvelopeFactory
 import app.afterlight.mesh.MeshNode
 import app.afterlight.mesh.MeshSession
 import app.afterlight.mesh.StoredMessage
+import app.afterlight.protocol.CheckinAnswer
+import app.afterlight.protocol.CheckinRequestPayload
+import app.afterlight.protocol.CheckinResponsePayload
 import app.afterlight.protocol.Envelope
 import app.afterlight.protocol.EnvelopeValidator
 import app.afterlight.protocol.Evidence
@@ -20,15 +28,26 @@ import app.afterlight.protocol.SightingPayload
 import app.afterlight.protocol.SosPayload
 import app.afterlight.protocol.SosTrigger
 import app.afterlight.rescue.data.AppSettings
+import app.afterlight.rescue.data.Person
 import app.afterlight.rescue.data.Role
 import app.afterlight.rescue.data.SqliteMessageStore
 import app.afterlight.rescue.data.isE164
 import app.afterlight.rescue.data.truncateUtf8
 import app.afterlight.rescue.gateway.ConnectivityWatcher
 import app.afterlight.rescue.gateway.ServerClient
+import app.afterlight.rescue.health.HealthReader
+import app.afterlight.rescue.health.HealthStatus
 import app.afterlight.rescue.identity.DeviceIdentity
+import app.afterlight.rescue.notify.EscalationContext
+import app.afterlight.rescue.notify.EscalationPlanner
+import app.afterlight.rescue.notify.EscalationState
+import app.afterlight.rescue.notify.EscalationStep
+import app.afterlight.rescue.notify.LocalAlerts
+import app.afterlight.rescue.notify.WellbeingNotifier
 import app.afterlight.rescue.sensors.LocationClues
 import app.afterlight.rescue.sensors.ShakeMonitor
+import app.afterlight.rescue.wellbeing.WellbeingController
+import app.afterlight.rescue.wellbeing.WellbeingEffect
 import com.google.android.gms.nearby.Nearby
 import com.google.android.gms.nearby.connection.AdvertisingOptions
 import com.google.android.gms.nearby.connection.ConnectionInfo
@@ -59,12 +78,16 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.security.GeneralSecurityException
 import java.security.SecureRandom
+import java.time.Instant
 import java.util.UUID
 import java.util.concurrent.Executors
 
 data class PeerInfo(val endpointId: String, val name: String, val connected: Boolean)
 
-/** One SOS in the rescuer inbox, decrypted on this device. [payload] is null if it could not be opened. */
+/**
+ * One SOS this device can open: addressed to its key (rescuer) or sealed to it as a paired person
+ * (family). [payload] is null if it could not be opened. [fromPerson] is the paired name, if any.
+ */
 data class InboxItem(
     val sosId: UUID,
     val createdAtMillis: Long,
@@ -73,10 +96,28 @@ data class InboxItem(
     val acknowledged: Boolean,
     val payload: SosPayload?,
     val sightings: List<SightingPayload>,
+    val fromPerson: String? = null,
 )
 
+/** Real-mode watch monitoring state for the UI. */
+data class WellbeingUi(
+    val enabled: Boolean = false,
+    val health: HealthStatus = HealthStatus.UNAVAILABLE,
+    val permitted: Boolean = false,
+    val latest: HeartRateSample? = null,
+    val questionAskedAtMillis: Long? = null,
+    val questionOpen: Boolean = false,
+    val status: WellbeingStatus = WellbeingStatus.UNCONFIRMED,
+)
+
+/** What a paired person last answered to "Are you OK?", if asked. */
+data class PersonStatus(val name: String, val fingerprint: String, val askedAtMillis: Long?, val answer: CheckinResponsePayload?)
+
+/** An "Are you OK?" waiting for this person's answer. [known] is true when the asker is a paired person. */
+data class IncomingCheckin(val requestId: UUID, val fromName: String, val known: Boolean, val askedAtMillis: Long)
+
 /** Problems shown to the user instead of crashing (codes, never contents). */
-enum class RuntimeProblem { SOS_FAILED, ACK_FAILED, KEYS_WERE_RESET, NO_E164_CONTACTS, UNEXPECTED }
+enum class RuntimeProblem { SOS_FAILED, ACK_FAILED, KEYS_WERE_RESET, NO_E164_CONTACTS, CHECKIN_FAILED, UNEXPECTED }
 
 data class MeshUiState(
     val running: Boolean = false,
@@ -92,17 +133,22 @@ data class MeshUiState(
     val lastUploadAtMillis: Long? = null,
     val registrationStatus: String? = null,
     val problem: RuntimeProblem? = null,
+    val wellbeing: WellbeingUi = WellbeingUi(),
+    val people: List<PersonStatus> = emptyList(),
+    val incomingCheckins: List<IncomingCheckin> = emptyList(),
+    val escalation: EscalationState? = null,
     /** Identifiers and counts only, never message contents (security-privacy R5.2). */
     val events: List<String> = emptyList(),
 )
 
 /**
- * Real mode: the mesh engine over Nearby Connections, persisted in SQLite, with this device's keys.
+ * Real mode: the mesh engine over Nearby Connections, persisted in SQLite, with this device's keys,
+ * plus the watch wellbeing loop, the direct SMS/call escalation and family check-ins.
  *
  * Threading: everything that touches [MeshNode] or the store runs on one "mesh" thread, because the
- * engine is not thread-safe; radio callbacks only post work to it. HTTP runs on a separate "io"
- * thread so a slow server never stalls the radio. No exception escapes: failures are logged and
- * shown as a [RuntimeProblem].
+ * engine is not thread-safe; radio callbacks and receivers only post work to it. HTTP runs on a
+ * separate "io" thread so a slow server never stalls the radio. No exception escapes: failures are
+ * logged and shown as a [RuntimeProblem].
  */
 class MeshRuntime(
     context: Context,
@@ -120,8 +166,11 @@ class MeshRuntime(
     private val factory = EnvelopeFactory(identity.signer) { identity.currentPseudonym(System.currentTimeMillis()) }
     private val server = ServerClient { settings.serverUrl }
     private val random = SecureRandom()
+    private val wellbeingSettings = WellbeingSettings()
+    private val wellbeing = WellbeingController(wellbeingSettings)
 
     val location = LocationClues(appContext, settings)
+    val health = HealthReader(appContext)
     private val shake = ShakeMonitor(appContext)
     private val connectivity = ConnectivityWatcher(appContext) { launchSafe { uploadPending(force = true) } }
 
@@ -133,8 +182,11 @@ class MeshRuntime(
     private val connecting = HashSet<String>()
     private val lastAttempt = HashMap<String, Long>()
     private val opened = HashMap<UUID, Any>()
+    private val notifiedCheckins = HashSet<UUID>()
+    private var latestSamples: List<HeartRateSample> = emptyList()
     private var ticker: Job? = null
     private var countdownJob: Job? = null
+    private var wellbeingDeadline: Job? = null
     private var uploading = false
     private var nextUploadAt = 0L
 
@@ -182,6 +234,7 @@ class MeshRuntime(
     fun stop() = launchSafe {
         if (!_state.value.running) return@launchSafe
         ticker?.cancel()
+        wellbeingDeadline?.cancel()
         client.stopAdvertising()
         client.stopDiscovery()
         client.stopAllEndpoints()
@@ -229,6 +282,7 @@ class MeshRuntime(
             node.originate(factory.ack(sos.header, now), now)
             log("ACK signed")
             pushInventory(now)
+            uploadPending(force = true)
             refresh()
         } catch (e: Exception) {
             report(RuntimeProblem.ACK_FAILED, e)
@@ -252,27 +306,196 @@ class MeshRuntime(
 
     fun eraseAll() = launchSafe {
         countdownJob?.cancel()
+        wellbeingDeadline?.cancel()
+        WellbeingNotifier.clearQuestion(appContext)
         store.eraseAll()
         settings.erase()
         identity.erase()
         opened.clear()
+        notifiedCheckins.clear()
+        latestSamples = emptyList()
         node = buildNode()
         rebindSessions()
         _state.update { MeshUiState(running = it.running, localName = it.localName, peers = it.peers) }
         refresh()
     }
 
-    // --- SOS -----------------------------------------------------------------------------
+    // --- Watch wellbeing (lifesignal R6) ----------------------------------------------------
+
+    fun setWatchMonitoring(enabled: Boolean) = launchSafe {
+        settings.watchMonitoring = enabled
+        if (!enabled) {
+            wellbeingDeadline?.cancel()
+            settings.wellbeingMemory = app.afterlight.rescue.wellbeing.WellbeingMemory()
+            WellbeingNotifier.clearQuestion(appContext)
+        }
+        wellbeingTick(System.currentTimeMillis())
+    }
+
+    /** From the UI or the notification buttons. */
+    fun answerWellbeing(answer: Answer) = launchSafe {
+        val now = System.currentTimeMillis()
+        val (memory, effect) = wellbeing.answer(settings.wellbeingMemory, answer, latestSamples, now)
+        settings.wellbeingMemory = memory
+        wellbeingDeadline?.cancel()
+        WellbeingNotifier.clearQuestion(appContext)
+        log("wellbeing answer: ${answer.name}")
+        if (effect is WellbeingEffect.CreateSos) createSos(effect.trigger, effect.evidence)
+        wellbeingTick(now)
+    }
+
+    /** Debug builds only: writes a 42 bpm reading to Health Connect to demonstrate the watch path without a watch. */
+    fun writeTestReading() = launchSafe {
+        val ok = health.writeTestHeartRate(42)
+        log(if (ok) "test reading written to Health Connect" else "test reading not allowed")
+        wellbeingTick(System.currentTimeMillis())
+    }
+
+    private suspend fun wellbeingTick(now: Long) {
+        if (!settings.watchMonitoring) {
+            _state.update { it.copy(wellbeing = WellbeingUi(enabled = false, health = health.status())) }
+            return
+        }
+        val status = health.status()
+        val permitted = status == HealthStatus.AVAILABLE && health.hasReadPermissions()
+        latestSamples = if (permitted) health.heartRateSince(Instant.ofEpochMilli(now - SAMPLE_WINDOW_MILLIS)) else emptyList()
+        val sosActive = ownSosActive()
+        val step = wellbeing.evaluate(settings.wellbeingMemory, latestSamples, sosActive, now)
+        settings.wellbeingMemory = step.memory
+        when (val effect = step.effect) {
+            WellbeingEffect.ShowQuestion -> {
+                log("watch reading out of range: asking \"Are you OK?\"")
+                WellbeingNotifier.showQuestion(appContext, wellbeingSettings.countdownMillis / 1000)
+                scheduleWellbeingDeadline()
+            }
+            is WellbeingEffect.UpdateCountdown -> WellbeingNotifier.showQuestion(appContext, effect.secondsLeft)
+            is WellbeingEffect.CreateSos -> {
+                WellbeingNotifier.clearQuestion(appContext)
+                log("no answer: automatic SOS")
+                createSos(effect.trigger, effect.evidence)
+            }
+            WellbeingEffect.None -> if (!wellbeing.questionOpen(step.memory, ownSosActive())) WellbeingNotifier.clearQuestion(appContext)
+        }
+        val memory = settings.wellbeingMemory
+        _state.update {
+            it.copy(
+                wellbeing = WellbeingUi(
+                    enabled = true,
+                    health = status,
+                    permitted = permitted,
+                    latest = latestSamples.maxByOrNull { s -> s.measuredAtMillis },
+                    questionAskedAtMillis = memory.questionAskedAtMillis,
+                    questionOpen = wellbeing.questionOpen(memory, ownSosActive()),
+                    status = step.assessment.status,
+                ),
+            )
+        }
+    }
+
+    /** Re-evaluates exactly when the countdown ends, instead of waiting for the next tick. */
+    private fun scheduleWellbeingDeadline() {
+        wellbeingDeadline?.cancel()
+        wellbeingDeadline = scope.launch {
+            delay(wellbeingSettings.countdownMillis + 1_000)
+            guarded { wellbeingTick(System.currentTimeMillis()) }
+        }
+    }
+
+    // --- Direct escalation from this phone (sos-management R8.2, R8.3) ----------------------
+
+    /** Radio result of an escalation SMS, from SmsSentReceiver. */
+    fun onSmsResult(sosId: String, sent: Boolean) = launchSafe {
+        val state = settings.escalation?.takeIf { it.sosId == sosId } ?: return@launchSafe
+        if (sent && !state.smsSent) {
+            settings.escalation = state.copy(smsSent = true)
+            log("SMS to contacts confirmed by the network")
+            escalationTick(System.currentTimeMillis())
+        } else if (!sent) {
+            log("SMS not sent yet (no signal?); will retry")
+        }
+        _state.update { it.copy(escalation = settings.escalation) }
+    }
+
+    private fun escalationTick(now: Long) {
+        val id = settings.ownSosId?.toString() ?: return
+        var state = settings.escalation?.takeIf { it.sosId == id } ?: EscalationState(id)
+        val family = settings.family
+        val context = EscalationContext(
+            sosActive = ownSosActive(),
+            trigger = settings.ownSosTrigger ?: SosTrigger.MANUAL,
+            familyContacts = family.size,
+            canSendSms = LocalAlerts.canSendSms(appContext),
+            canCall = LocalAlerts.canCall(appContext),
+            nowMillis = now,
+        )
+        when (EscalationPlanner.next(state, context)) {
+            EscalationStep.SEND_SMS -> {
+                val time = java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(settings.ownSosCreatedAt ?: now))
+                val text = LocalAlerts.smsText(appContext, settings.displayName, time, LocalAlerts.emergencyNumber(appContext, settings))
+                val handed = LocalAlerts.sendSmsInBackground(appContext, family, text, id)
+                state = state.copy(lastSmsAttemptMillis = now)
+                log(if (handed) "SMS to ${family.size} contacts handed to the radio" else "SMS could not be handed to the radio")
+            }
+            EscalationStep.PLACE_CALL -> {
+                val placed = LocalAlerts.placeCallInBackground(appContext, family.first())
+                // Called once per SOS even if it failed, so the phone never loops on calls.
+                state = state.copy(callPlaced = true)
+                log(if (placed) "calling the first contact on speaker" else "call could not be placed")
+            }
+            EscalationStep.NONE -> Unit
+        }
+        settings.escalation = state
+        _state.update { it.copy(escalation = state) }
+    }
+
+    // --- Family check-ins -------------------------------------------------------------------
+
+    /** Sends "Are you OK?" to a paired person over the mesh. */
+    fun askPerson(person: Person) = launchSafe {
+        try {
+            val now = System.currentTimeMillis()
+            val id = UUID.randomUUID()
+            val name = truncateUtf8(settings.displayName.ifBlank { "Someone" }, SosPayload.MAX_NAME_BYTES)
+            val payload = CheckinRequestPayload(name, now, identity.recipientKeys.publicKey)
+            val sealed = PayloadSealer.seal(PayloadCodec.encode(payload), listOf(person.pairing.recipientKey), id)
+            node.originate(factory.checkinRequest(person.pairing.recipientKeyId, sealed, now, id = id), now)
+            log("check-in sent")
+            pushInventory(now)
+            refresh()
+        } catch (e: Exception) {
+            report(RuntimeProblem.CHECKIN_FAILED, e)
+        }
+    }
+
+    /** This person's answer to a check-in. "I need help" also creates an SOS. */
+    fun answerCheckin(requestId: UUID, answer: CheckinAnswer) = launchSafe {
+        try {
+            val now = System.currentTimeMillis()
+            val request = store.get(requestId) ?: return@launchSafe
+            val opened = open(request) { PayloadCodec.decodeCheckinRequestOrNull(it) } ?: return@launchSafe
+            val evidence = latestSamples.maxByOrNull { it.measuredAtMillis }
+                ?.let { listOf<Evidence>(Evidence.HeartRate(it.bpm.coerceIn(0, Evidence.MAX_BPM), it.measuredAtMillis, truncateUtf8(it.source, Evidence.MAX_SOURCE_BYTES))) }
+                .orEmpty()
+            val id = UUID.randomUUID()
+            val sealed = PayloadSealer.seal(PayloadCodec.encode(CheckinResponsePayload(answer, now, evidence)), listOf(opened.replyKey), id)
+            node.originate(factory.checkinResponse(request.header, RecipientKeys.keyId(opened.replyKey), sealed, now, id = id), now)
+            log("check-in answered: ${answer.name}")
+            if (answer == CheckinAnswer.NEED_HELP) createSos(SosTrigger.MANUAL, evidence)
+            pushInventory(now)
+            refresh()
+        } catch (e: Exception) {
+            report(RuntimeProblem.CHECKIN_FAILED, e)
+        }
+    }
+
+    // --- SOS ---------------------------------------------------------------------------------
 
     private fun createSos(trigger: SosTrigger, extraEvidence: List<Evidence>) {
         try {
             val now = System.currentTimeMillis()
-            settings.ownSosId?.let { id ->
-                val record = node.deliveryOf(id)
-                if (record != null && record.state != DeliveryState.EXPIRED && !record.reached(DeliveryState.RECEIVED_BY_RESCUER) && store.get(id) != null) {
-                    log("SOS already active")
-                    return
-                }
+            if (ownSosActive()) {
+                log("SOS already active")
+                return
             }
             val evidence = buildList {
                 addAll(extraEvidence)
@@ -281,21 +504,33 @@ class MeshRuntime(
             val name = truncateUtf8(settings.displayName, SosPayload.MAX_NAME_BYTES)
             val payload = SosPayload(trigger, name, location.currentFix(now), location.lastKnownFix(), evidence)
             val rescuer = settings.rescuer
-            // Without a paired rescuer the SOS still travels and still triggers server notifications,
-            // but only this device can open its details. The UI says so.
-            val recipientKey = rescuer?.recipientKey ?: identity.recipientKeys.publicKey
-            val recipientKeyId = rescuer?.recipientKeyId ?: identity.recipientKeys.keyId
+            // Without a paired rescuer the SOS still travels and still triggers server notifications;
+            // it is sealed to this device and to paired people. The UI says so.
+            val primaryKey = rescuer?.recipientKey ?: identity.recipientKeys.publicKey
+            val primaryKeyId = rescuer?.recipientKeyId ?: identity.recipientKeys.keyId
+            val recipients = (listOf(primaryKey) + settings.people.map { it.pairing.recipientKey })
+                .distinctBy { it.toList() }
+                .take(PayloadSealer.MAX_RECIPIENTS)
             val id = UUID.randomUUID()
-            val sealed = PayloadSealer.seal(PayloadCodec.encode(payload), listOf(recipientKey), id)
-            node.originate(factory.sos(recipientKeyId, sealed, now, id = id), now)
-            settings.rememberOwnSos(id)
-            log("SOS saved ($trigger)")
+            val sealed = PayloadSealer.seal(PayloadCodec.encode(payload), recipients, id)
+            node.originate(factory.sos(primaryKeyId, sealed, now, id = id), now)
+            settings.rememberOwnSos(id, trigger, now)
+            settings.escalation = EscalationState(id.toString())
+            log("SOS saved ($trigger), sealed for ${recipients.size} recipients")
             pushInventory(now)
             uploadPending(force = true)
+            escalationTick(now)
             refresh()
         } catch (e: Exception) {
             report(RuntimeProblem.SOS_FAILED, e)
         }
+    }
+
+    /** True while this person's latest SOS is stored, unexpired and not yet confirmed by a rescuer. */
+    private fun ownSosActive(): Boolean {
+        val id = settings.ownSosId ?: return false
+        val record = node.deliveryOf(id) ?: return false
+        return record.state != DeliveryState.EXPIRED && !record.reached(DeliveryState.RECEIVED_BY_RESCUER) && store.get(id) != null
     }
 
     // --- Mesh plumbing -----------------------------------------------------------------
@@ -320,13 +555,15 @@ class MeshRuntime(
     private fun newSession(endpointId: String, name: String) =
         MeshSession(node, name) { bytes -> client.sendPayload(endpointId, Payload.fromBytes(bytes)) }
 
-    private fun tick() {
+    private suspend fun tick() {
         val now = System.currentTimeMillis()
         node.purgeExpired(now)
         location.start()
         retryConnections(now)
         pushInventory(now)
         uploadPending(force = false)
+        escalationTick(now)
+        wellbeingTick(now)
         refresh()
     }
 
@@ -341,6 +578,7 @@ class MeshRuntime(
         if (outcome.accepted > 0) {
             pushInventory(now)
             uploadPending(force = true)
+            escalationTick(now)
         }
         refresh()
     }
@@ -393,15 +631,16 @@ class MeshRuntime(
     }
 
     /**
-     * Gateway role (mesh-network R10): any phone with Internet uploads what it carries. The HTTP call
-     * runs on the io thread; after a failure it waits [UPLOAD_BACKOFF_MILLIS] unless Internet just appeared.
+     * Gateway role (mesh-network R10): any phone with Internet uploads what it carries: SOS and
+     * sightings so contacts are notified, ACKs so the rescue center sees what is confirmed. The HTTP
+     * call runs on the io thread; after a failure it waits unless Internet just appeared.
      */
     private fun uploadPending(force: Boolean) {
         val now = System.currentTimeMillis()
         if (uploading || settings.serverUrl.isBlank() || !connectivity.hasInternet()) return
         if (!force && now < nextUploadAt) return
         val pending = store.all()
-            .filter { (it.header.type == MessageType.SOS || it.header.type == MessageType.SIGHTING) && it.header.expiresAtMillis > now && !store.isUploaded(it.id) }
+            .filter { it.header.type in UPLOADED_TYPES && it.header.expiresAtMillis > now && !store.isUploaded(it.id) }
             .take(UPLOAD_BATCH)
         if (pending.isEmpty()) return
         uploading = true
@@ -423,19 +662,52 @@ class MeshRuntime(
 
     private fun refresh() {
         val myKeyId = identity.recipientKeys.keyId
+        val now = System.currentTimeMillis()
         val all = store.all()
-        val sightingsBySos = all.filter { it.header.type == MessageType.SIGHTING }.groupBy { it.header.refersTo }
-        val inbox = node.sosForMe().filterNot { it.own }.map { sos ->
-            InboxItem(
-                sos.id,
-                sos.header.createdAtMillis,
-                sos.receivedAtMillis,
-                sos.envelope.hopCount,
-                node.isAcknowledged(sos.id),
-                open(sos) { PayloadCodec.decodeSosOrNull(it) },
-                sightingsBySos[sos.id].orEmpty().mapNotNull { sighting -> open(sighting) { PayloadCodec.decodeSightingOrNull(it) } },
-            )
+        val people = settings.people
+        fun personBySigner(key: ByteArray) = people.firstOrNull { it.pairing.signingKey.contentEquals(key) }?.name
+        val byType = all.groupBy { it.header.type }
+        val sightingsBySos = byType[MessageType.SIGHTING].orEmpty().groupBy { it.header.refersTo }
+
+        // SOS this device can open: addressed to it, or sealed to it as a paired person.
+        val inbox = byType[MessageType.SOS].orEmpty()
+            .filter { !it.own && (it.header.recipientKeyId.contentEquals(myKeyId) || sealedTo(it, myKeyId)) }
+            .map { sos ->
+                InboxItem(
+                    sos.id,
+                    sos.header.createdAtMillis,
+                    sos.receivedAtMillis,
+                    sos.envelope.hopCount,
+                    node.isAcknowledged(sos.id),
+                    open(sos) { PayloadCodec.decodeSosOrNull(it) },
+                    sightingsBySos[sos.id].orEmpty().mapNotNull { sighting -> open(sighting) { PayloadCodec.decodeSightingOrNull(it) } },
+                    personBySigner(sos.header.senderSigningKey),
+                )
+            }
+
+        // My questions to paired people and their answers.
+        val myRequests = byType[MessageType.CHECKIN_REQUEST].orEmpty().filter { it.own }
+        val responses = byType[MessageType.CHECKIN_RESPONSE].orEmpty().filter { !it.own && it.header.recipientKeyId.contentEquals(myKeyId) }
+        val peopleStatus = people.map { person ->
+            val latest = myRequests.filter { it.header.recipientKeyId.contentEquals(person.pairing.recipientKeyId) }.maxByOrNull { it.header.createdAtMillis }
+            val answer = latest?.let { request ->
+                responses.filter { it.header.refersTo == request.id }.firstNotNullOfOrNull { r -> open(r) { PayloadCodec.decodeCheckinResponseOrNull(it) } }
+            }
+            PersonStatus(person.name, person.pairing.fingerprint(), latest?.header?.createdAtMillis, answer)
         }
+
+        // Questions waiting for my answer.
+        val answered = byType[MessageType.CHECKIN_RESPONSE].orEmpty().filter { it.own }.mapNotNull { it.header.refersTo }.toSet()
+        val incoming = byType[MessageType.CHECKIN_REQUEST].orEmpty()
+            .filter { !it.own && it.header.recipientKeyId.contentEquals(myKeyId) && it.id !in answered && it.header.expiresAtMillis > now }
+            .mapNotNull { request ->
+                open(request) { PayloadCodec.decodeCheckinRequestOrNull(it) }?.let { payload ->
+                    val known = personBySigner(request.header.senderSigningKey)
+                    IncomingCheckin(request.id, known ?: payload.fromName, known != null, payload.askedAtMillis)
+                }
+            }
+        incoming.filter { notifiedCheckins.add(it.requestId) }.forEach { WellbeingNotifier.showCheckin(appContext, it.fromName) }
+
         val own = settings.ownSosId
         _state.update {
             it.copy(
@@ -444,10 +716,16 @@ class MeshRuntime(
                 ownSos = own?.let(node::deliveryOf),
                 ownSosReadableByRescuer = own?.let { id -> store.get(id)?.header?.recipientKeyId?.contentEquals(myKeyId) == false } ?: false,
                 inbox = inbox,
+                people = peopleStatus,
+                incomingCheckins = incoming,
+                escalation = settings.escalation,
                 carried = all.count { m -> !m.own },
             )
         }
     }
+
+    private fun sealedTo(message: StoredMessage, keyId: ByteArray): Boolean =
+        PayloadSealer.recipientKeyIds(message.envelope.encryptedPayload)?.any { it.contentEquals(keyId) } == true
 
     /** Decrypts once per message and caches the result; HPKE is too costly to repeat on every refresh. */
     @Suppress("UNCHECKED_CAST")
@@ -569,6 +847,7 @@ class MeshRuntime(
         const val SERVICE_ID = "app.afterlight.rescue.mesh"
         const val SOS_COUNTDOWN_SECONDS = 5
         private val STRATEGY = Strategy.P2P_CLUSTER
+        private val UPLOADED_TYPES = setOf(MessageType.SOS, MessageType.SIGHTING, MessageType.ACK)
         private const val ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
         private const val TICK_MILLIS = 15_000L
         private const val RETRY_MILLIS = 30_000L
@@ -576,6 +855,7 @@ class MeshRuntime(
         private const val UPLOAD_BACKOFF_MILLIS = 60_000L
         private const val MAX_EVENTS = 100
         private const val SHAKING_WINDOW_MILLIS = 60 * 60_000L
+        private const val SAMPLE_WINDOW_MILLIS = 30 * 60_000L
         private val NOT_OPENABLE = Any()
     }
 }

@@ -101,6 +101,7 @@ class MeshNode(
             if (store.isSeen(header.id)) {
                 duplicates++
                 receipts += header.id
+                keepFewestHops(header.id, envelope)
                 continue
             }
             val origin = header.originPseudonym.toHex()
@@ -207,6 +208,20 @@ class MeshNode(
             store.remove(candidate.id)
             excess--
         }
+    }
+
+    /**
+     * hopCount is outside the signature, so a malicious relay can raise it to maxHops and stop the
+     * copy it forwards. When the same signed message arrives again with fewer hops, keep that copy,
+     * so one honest path is enough to keep the message spreading (mesh-network R4, R6.1).
+     */
+    private fun keepFewestHops(id: UUID, envelope: Envelope) {
+        val stored = store.get(id) ?: return
+        if (envelope.hopCount >= stored.envelope.hopCount) return
+        val sameSignedContent = stored.envelope.headerBytes.contentEquals(envelope.headerBytes) &&
+            stored.envelope.encryptedPayload.contentEquals(envelope.encryptedPayload) &&
+            stored.envelope.signature.contentEquals(envelope.signature)
+        if (sameSignedContent) store.put(stored.copy(envelope = stored.envelope.withHopCount(envelope.hopCount)))
     }
 
     /** Lower rank is evicted first. ACKs stay longer than sightings because they stop SOS forwarding. */

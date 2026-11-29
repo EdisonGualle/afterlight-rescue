@@ -27,6 +27,7 @@ dependencies {
     implementation(libs.spring.boot.starter.actuator)
     implementation(libs.spring.boot.starter.jdbc)
     implementation(libs.spring.boot.starter.flyway)
+    implementation(libs.spring.boot.starter.kafka)
     implementation(libs.flyway.database.postgresql)
     implementation(libs.jackson.module.kotlin)
     implementation(libs.kotlin.reflect)
@@ -37,6 +38,7 @@ dependencies {
     testImplementation(libs.spring.boot.starter.webmvc.test)
     testImplementation(libs.spring.boot.testcontainers)
     testImplementation(libs.testcontainers.postgresql)
+    testImplementation(libs.testcontainers.kafka)
     testImplementation(libs.testcontainers.junit.jupiter)
     testRuntimeOnly(libs.junit.platform.launcher)
 }
@@ -52,8 +54,20 @@ tasks.jar {
 // Fast unit tests run on every build and from Kiro hooks.
 tasks.test {
     useJUnitPlatform {
-        excludeTags("integration")
+        excludeTags("integration", "live")
     }
+}
+
+// Checks the running Docker stack (scripts/up.ps1) end to end through its published ports.
+tasks.register<Test>("liveTest") {
+    description = "Runs end-to-end checks against the running Docker stack."
+    group = LifecycleBasePlugin.VERIFICATION_GROUP
+    testClassesDirs = sourceSets.test.get().output.classesDirs
+    classpath = sourceSets.test.get().runtimeClasspath
+    useJUnitPlatform {
+        includeTags("live")
+    }
+    outputs.upToDateWhen { false }
 }
 
 // Integration tests need Docker (Testcontainers starts a throwaway PostgreSQL).

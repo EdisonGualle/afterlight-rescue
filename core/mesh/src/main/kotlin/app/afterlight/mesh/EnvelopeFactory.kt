@@ -60,6 +60,33 @@ class EnvelopeFactory(
         )
     }
 
+    /** "Are you OK?" to the person whose recipient key id is [toKeyId]. Payload: sealed CheckinRequestPayload. */
+    fun checkinRequest(
+        toKeyId: ByteArray,
+        encryptedPayload: ByteArray,
+        nowMillis: Long,
+        ttlMillis: Long = DEFAULT_CHECKIN_TTL_MILLIS,
+        id: UUID = UUID.randomUUID(),
+    ): Envelope = build(
+        header(id, MessageType.CHECKIN_REQUEST, toKeyId, nowMillis, ttlMillis, Priority.NORMAL, DEFAULT_MAX_HOPS, refersTo = null),
+        encryptedPayload,
+    )
+
+    /** The person's answer to [request], addressed to the asker's reply key id. It never outlives the request. */
+    fun checkinResponse(
+        request: EnvelopeHeader,
+        replyKeyId: ByteArray,
+        encryptedPayload: ByteArray,
+        nowMillis: Long,
+        id: UUID = UUID.randomUUID(),
+    ): Envelope {
+        val ttl = (request.expiresAtMillis - nowMillis).coerceAtLeast(MIN_ACK_TTL_MILLIS)
+        return build(
+            header(id, MessageType.CHECKIN_RESPONSE, replyKeyId, nowMillis, ttl, Priority.HIGH, DEFAULT_MAX_HOPS, refersTo = request.id),
+            encryptedPayload,
+        )
+    }
+
     private fun header(
         id: UUID,
         type: MessageType,
@@ -91,6 +118,7 @@ class EnvelopeFactory(
     companion object {
         const val DEFAULT_SOS_TTL_MILLIS = 24L * 60 * 60 * 1000
         const val DEFAULT_MAX_HOPS = 10
+        const val DEFAULT_CHECKIN_TTL_MILLIS = 6L * 60 * 60 * 1000
         private const val MIN_ACK_TTL_MILLIS = 60_000L
     }
 }

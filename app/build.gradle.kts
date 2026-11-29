@@ -26,10 +26,24 @@ android {
 
     buildTypes {
         release {
-            // Shrinking is configured before the first public release build.
-            isMinifyEnabled = false
+            // R8 shrinking and obfuscation. Library rules (Tink, Health Connect, ML Kit, Nearby)
+            // come from their AARs; app-specific rules are in proguard-rules.pro.
+            // Off until the minified build passes the instrumented tests
+            // (./gradlew :app:installRelease :app:installReleaseAndroidTest -Pafterlight.testRelease).
+            // Set -Pafterlight.minify to try it; the rules below are ready.
+            isMinifyEnabled = providers.gradleProperty("afterlight.minify").isPresent || providers.gradleProperty("afterlight.testRelease").isPresent
+            isShrinkResources = isMinifyEnabled
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            // -Pafterlight.testRelease runs the instrumented tests against the minified build, signed
+            // with the local debug key for that test only. Real releases are signed separately.
+            if (providers.gradleProperty("afterlight.testRelease").isPresent) {
+                signingConfig = signingConfigs.getByName("debug")
+                proguardFile("proguard-test-release.pro")
+            }
         }
     }
+
+    if (providers.gradleProperty("afterlight.testRelease").isPresent) testBuildType = "release"
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -66,6 +80,10 @@ dependencies {
 
     implementation(libs.play.services.nearby)
     implementation(libs.tink.android)
+    implementation(libs.androidx.health.connect)
+    // QR pairing: zxing draws the code; the Google code scanner reads it without the camera permission.
+    implementation(libs.zxing.core)
+    implementation(libs.play.services.code.scanner)
 
     testImplementation(libs.kotest.runner.junit5)
     testImplementation(libs.kotest.assertions.core)

@@ -269,7 +269,8 @@ private fun RescuerInboxCard(state: SimulationState, onAck: () -> Unit) {
             if (state.rescuerInbox.isEmpty()) {
                 Text(stringResource(R.string.sim_inbox_empty), color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            state.rescuerInbox.forEach { item -> InboxCard(item, state.nowMillis, onAck) }
+            // The simulation shows the international GSM number; real mode uses the country's number.
+            state.rescuerInbox.forEach { item -> InboxCard(item, state.nowMillis, app.afterlight.rescue.notify.EmergencyNumbers.FALLBACK, showAck = true, onAck = onAck) }
         }
     }
 }

@@ -9,6 +9,8 @@ import io.kotest.matchers.shouldBe
 import io.kotest.property.Arb
 import io.kotest.property.arbitrary.bind
 import io.kotest.property.arbitrary.boolean
+import io.kotest.property.arbitrary.byte
+import io.kotest.property.arbitrary.byteArray
 import io.kotest.property.arbitrary.choice
 import io.kotest.property.arbitrary.enum
 import io.kotest.property.arbitrary.int
@@ -69,6 +71,21 @@ class PayloadCodecTest : FunSpec({
 
     test("property: trailing bytes are rejected") {
         checkAll(arbSos) { payload -> PayloadCodec.decodeSosOrNull(PayloadCodec.encode(payload) + 0).shouldBeNull() }
+    }
+
+    test("property: check-in requests and responses round-trip and reject truncation") {
+        checkAll(Arb.string(0..20), Arb.long(), Arb.byteArray(Arb.int(32..32), Arb.byte())) { name, at, key ->
+            val request = CheckinRequestPayload(name, at, key)
+            val bytes = PayloadCodec.encode(request)
+            PayloadCodec.decodeCheckinRequestOrNull(bytes) shouldBe request
+            PayloadCodec.decodeCheckinRequestOrNull(bytes.copyOf(bytes.size - 1)).shouldBeNull()
+        }
+        checkAll(Arb.enum<CheckinAnswer>(), Arb.long(), Arb.list(arbEvidence, 0..4)) { answer, at, evidence ->
+            val response = CheckinResponsePayload(answer, at, evidence)
+            val bytes = PayloadCodec.encode(response)
+            PayloadCodec.decodeCheckinResponseOrNull(bytes) shouldBe response
+            PayloadCodec.decodeSosOrNull(bytes).shouldBeNull()
+        }
     }
 
     test("an SOS payload is not accepted as a sighting and vice versa") {

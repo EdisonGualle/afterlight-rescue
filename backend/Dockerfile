@@ -9,6 +9,9 @@ COPY gradlew settings.gradle.kts build.gradle.kts gradle.properties ./
 COPY gradle ./gradle
 COPY core/protocol/build.gradle.kts core/protocol/
 COPY backend/build.gradle.kts backend/
+# Gradle 9 requires every project in settings.gradle.kts to have a directory. The backend uses only
+# :core:protocol, so the others are empty (no build script, so not even the Android plugin is applied).
+RUN mkdir -p core/mesh core/crypto core/lifesignal app
 RUN chmod +x gradlew \
     && ./gradlew --no-daemon --console=plain :backend:dependencies > /dev/null
 

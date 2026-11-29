@@ -66,7 +66,9 @@ Last update 2026-11-25. 116 automated tests pass (`./gradlew test :backend:integ
 | `app` Simulation mode: full metro scenario and watch path for judges | Done, tested on the JVM |
 | `app` Real mode: SOS button, persistence, device keys, Nearby mesh, sightings, location clues, gateway upload, dialer, SMS and call to family | Builds; **not yet tested on real phones** |
 
-Not built yet: reading a real watch through Health Connect (the watch path runs in Simulation only), QR pairing (real mode uses a pairing code with a visible fingerprint), the BLE signal finder, an SMS or push provider for the server, and automatic SMS retry when the signal returns.
+Added since: Kafka event flow with a transactional outbox, rescue-center dashboard, one-command Docker stack, real watch monitoring through Health Connect, automatic SMS with retry and a call for automatic SOS, emergency number by country, QR pairing, family pairing and "Are you OK?" check-ins over the mesh, rule-based rescuer triage, and protection against inflated hop counts. Tested: 142 JVM tests (11 against real PostgreSQL and Kafka) and 15 instrumented tests on an Android 16 emulator.
+
+Needs third parties or hardware, not built: an SMS or push provider for server notifications (needs an account; the server logs a ready notification today), radio tests between real phones, an LLM to rephrase the triage summary, the BLE signal finder, and measured behaviour under Android battery saving (Doze). The minified release build (R8) is configured but off until its instrumented tests pass.
 
 ## Locating a person without Internet
 
@@ -123,13 +125,34 @@ GNSS (GPS) works without Internet, but not underground or under rubble. AFTERLIG
 | `docker/` | Docker Compose stack for the backend |
 | `docs/` | Planning and analysis notes (mostly in Spanish) |
 
+## Server stack: one command
+
+```powershell
+.\scripts\up.ps1          # Windows. Stop with: .\scripts\up.ps1 -Down
+./scripts/up.sh           # Linux/macOS. Stop with: ./scripts/up.sh --down
+```
+
+The first run creates `docker/.env` with random secrets (git-ignored), then starts four containers and waits until all are healthy:
+
+| Service | Role | Port |
+|---|---|---|
+| `db` | PostgreSQL 17: envelopes, users, encrypted contacts, outbox | not published |
+| `kafka` | Apache Kafka 4.4 (KRaft, single node) | not published |
+| `backend` | Spring Boot API for phones | `127.0.0.1:8180` |
+| `dashboard` | Rescue-center web panel (nginx), token in `DASHBOARD_TOKEN` | `127.0.0.1:8181` |
+
+Event flow: a phone uploads an SOS, the backend stores it and an outbox event in one transaction, a relay publishes the event to the Kafka topic `afterlight.envelopes.accepted`, and a consumer notifies the person's contacts once. If Kafka is down, events wait in PostgreSQL. Records that cannot be processed go to `afterlight.envelopes.accepted.DLT`. The dashboard shows routing metadata only; it cannot show names, positions or readings, because they are encrypted for the paired rescuer.
+
+To let phones on the same Wi-Fi upload, set `BACKEND_BIND=0.0.0.0` in `docker/.env`. Check the running stack end to end with `./gradlew :backend:liveTest`.
+
 ## Build and test
 
 Requirements: JDK 17 or newer (Android Studio's bundled JDK works) and Docker for integration tests.
 
 ```bash
 ./gradlew test                       # unit and property-based tests, no Docker needed
-./gradlew :backend:integrationTest   # integration tests against a real PostgreSQL (Docker)
+./gradlew :backend:integrationTest   # integration tests against real PostgreSQL and Kafka (Docker)
+./gradlew :app:connectedDebugAndroidTest --no-configuration-cache   # on an emulator or phone
 ```
 
 ## Third-party software

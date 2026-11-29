@@ -151,6 +151,47 @@ data class SightingPayload(
     }
 }
 
+/** "Are you OK?" sent by a family member. [replyKey] is the asker's X25519 key the answer is sealed to. */
+class CheckinRequestPayload(val fromName: String, val askedAtMillis: Long, replyKey: ByteArray) {
+    private val key = replyKey.copyOf()
+
+    init {
+        requireText(fromName, SosPayload.MAX_NAME_BYTES, "fromName")
+        require(key.size == REPLY_KEY_SIZE) { "reply key must be $REPLY_KEY_SIZE bytes" }
+    }
+
+    val replyKey: ByteArray get() = key.copyOf()
+
+    override fun equals(other: Any?): Boolean =
+        other is CheckinRequestPayload && fromName == other.fromName && askedAtMillis == other.askedAtMillis && key.contentEquals(other.key)
+
+    override fun hashCode(): Int = fromName.hashCode() * 31 + askedAtMillis.hashCode()
+
+    override fun toString(): String = "CheckinRequestPayload(askedAt=$askedAtMillis)"
+
+    companion object {
+        const val REPLY_KEY_SIZE = 32
+    }
+}
+
+/** Wire codes are part of encrypted content. Never reuse or renumber a code. */
+enum class CheckinAnswer(val code: Int) {
+    OK(1),
+    NEED_HELP(2),
+    LATER(3);
+
+    companion object {
+        fun fromCode(code: Int): CheckinAnswer? = entries.firstOrNull { it.code == code }
+    }
+}
+
+/** The person's own answer, the only thing that confirms anything. [evidence] is context only. */
+data class CheckinResponsePayload(val answer: CheckinAnswer, val answeredAtMillis: Long, val evidence: List<Evidence> = emptyList()) {
+    init {
+        require(evidence.size <= SosPayload.MAX_EVIDENCE) { "too many evidence items" }
+    }
+}
+
 /**
  * Deterministic binary encoding (big-endian). Layout:
  *
@@ -165,6 +206,8 @@ object PayloadCodec {
     const val VERSION = 1
     private const val KIND_SOS = 1
     private const val KIND_SIGHTING = 2
+    private const val KIND_CHECKIN_REQUEST = 3
+    private const val KIND_CHECKIN_RESPONSE = 4
     private const val TAG_HEART_RATE = 1
     private const val TAG_STEPS = 2
     private const val TAG_SHAKING = 3
@@ -187,6 +230,31 @@ object PayloadCodec {
         optionalFix(payload.fix)
         u8(if (payload.fixedNode) 1 else 0)
     }.bytes()
+
+    fun encode(payload: CheckinRequestPayload): ByteArray = Writer().apply {
+        u8(VERSION); u8(KIND_CHECKIN_REQUEST)
+        text(payload.fromName)
+        i64(payload.askedAtMillis)
+        raw(payload.replyKey)
+    }.bytes()
+
+    fun encode(payload: CheckinResponsePayload): ByteArray = Writer().apply {
+        u8(VERSION); u8(KIND_CHECKIN_RESPONSE)
+        u8(payload.answer.code)
+        i64(payload.answeredAtMillis)
+        u8(payload.evidence.size)
+        payload.evidence.forEach(::evidence)
+    }.bytes()
+
+    fun decodeCheckinRequestOrNull(bytes: ByteArray): CheckinRequestPayload? = decodeOrNull(bytes, KIND_CHECKIN_REQUEST) {
+        CheckinRequestPayload(text(), i64(), raw(CheckinRequestPayload.REPLY_KEY_SIZE))
+    }
+
+    fun decodeCheckinResponseOrNull(bytes: ByteArray): CheckinResponsePayload? = decodeOrNull(bytes, KIND_CHECKIN_RESPONSE) {
+        val answer = CheckinAnswer.fromCode(u8()) ?: fail()
+        val at = i64()
+        CheckinResponsePayload(answer, at, List(u8()) { evidence() })
+    }
 
     fun decodeSosOrNull(bytes: ByteArray): SosPayload? = decodeOrNull(bytes, KIND_SOS) {
         val trigger = SosTrigger.fromCode(u8()) ?: fail()
@@ -228,6 +296,7 @@ object PayloadCodec {
         fun u8(value: Int) = data.writeByte(value)
         fun i32(value: Int) = data.writeInt(value)
         fun i64(value: Long) = data.writeLong(value)
+        fun raw(value: ByteArray) = data.write(value)
         fun text(value: String) {
             val utf8 = value.toByteArray(Charsets.UTF_8)
             data.writeShort(utf8.size)
@@ -251,6 +320,7 @@ object PayloadCodec {
         fun u8(): Int = buffer.get().toInt() and 0xFF
         fun i32(): Int = buffer.getInt()
         fun i64(): Long = buffer.getLong()
+        fun raw(size: Int): ByteArray = ByteArray(size).also { buffer.get(it) }
         fun text(): String {
             val length = buffer.getShort().toInt() and 0xFFFF
             if (length > buffer.remaining()) fail()

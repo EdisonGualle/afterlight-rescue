@@ -6,7 +6,9 @@ import app.afterlight.protocol.Envelope
 import app.afterlight.protocol.EnvelopeHeader
 import app.afterlight.protocol.EnvelopeValidator
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Test
+import org.springframework.transaction.support.TransactionOperations
 import java.time.Clock
 import java.time.Instant
 import java.time.ZoneOffset
@@ -18,7 +20,9 @@ class SyncServiceTest {
     private val now = Instant.parse("2026-11-24T15:00:00Z")
     private val store = InMemoryEnvelopeStore()
     private val notified = mutableListOf<UUID>()
-    private val service = SyncService(EnvelopeValidator(TinkSignatureVerifier), store, Clock.fixed(now, ZoneOffset.UTC)) { notified += it.id }
+    private val clock = Clock.fixed(now, ZoneOffset.UTC)
+    private val noTx = TransactionOperations.withoutTransaction()
+    private val service = SyncService(EnvelopeValidator(TinkSignatureVerifier), store, clock, { notified += it.id }, noTx)
 
     @Test
     fun `the listener runs once per new envelope, never for duplicates`() {
@@ -29,9 +33,9 @@ class SyncServiceTest {
     }
 
     @Test
-    fun `a failing listener does not fail the upload`() {
-        val failing = SyncService(EnvelopeValidator(TinkSignatureVerifier), InMemoryEnvelopeStore(), Clock.fixed(now, ZoneOffset.UTC)) { error("provider down") }
-        assertEquals(SyncStatus.ACCEPTED, failing.ingest(listOf(envelopes.sos())).single().status)
+    fun `a failing listener fails the upload so the phone retries`() {
+        val failing = SyncService(EnvelopeValidator(TinkSignatureVerifier), InMemoryEnvelopeStore(), clock, { error("outbox down") }, noTx)
+        assertThrows(IllegalStateException::class.java) { failing.ingest(listOf(envelopes.sos())) }
     }
     private val envelopes = TestEnvelopes(now)
 

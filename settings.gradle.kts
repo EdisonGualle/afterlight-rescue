@@ -21,6 +21,9 @@ dependencyResolutionManagement {
                 includeGroupByRegex("com\\.google\\.android.*")
                 // Unified Test Platform, used by AGP to run instrumented tests on emulators and phones.
                 includeGroupByRegex("com\\.google\\.testing\\.platform.*")
+                // ML Kit code scanner (QR pairing) and the Firebase components it depends on.
+                includeGroupByRegex("com\\.google\\.mlkit.*")
+                includeGroupByRegex("com\\.google\\.firebase.*")
                 includeGroupByRegex("androidx.*")
             }
         }

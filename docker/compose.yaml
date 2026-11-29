@@ -1,7 +1,9 @@
-# Local stack for the optional sync backend (P2).
-# Usage (from the repository root):
-#   copy docker/.env.example to docker/.env and set a password
-#   docker compose -f docker/compose.yaml up -d --build
+# Full server stack: PostgreSQL, Kafka, backend and rescue-center dashboard.
+# One command from the repository root (creates docker/.env with random secrets the first time):
+#   Windows:     .\scripts\up.ps1
+#   Linux/macOS: ./scripts/up.sh
+# Or manually: copy docker/.env.example to docker/.env, fill it, then
+#   docker compose -f docker/compose.yaml up -d --build --wait
 name: afterlight
 
 services:
@@ -21,6 +23,33 @@ services:
       retries: 10
     # Not published: only the backend reaches the database.
 
+  # Single-node Kafka in KRaft mode (no ZooKeeper). Not published to the host.
+  # Events are durable in the PostgreSQL outbox until Kafka acknowledges them, so Kafka keeps
+  # no volume: a restart loses only events already handed to the consumer.
+  kafka:
+    image: apache/kafka:4.4.0
+    restart: unless-stopped
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      # Topics are created by the backend with explicit partitions; typos must not create new ones.
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 > /dev/null 2>&1"]
+      interval: 10s
+      timeout: 10s
+      retries: 12
+      start_period: 20s
+
   backend:
     build:
       context: ..
@@ -30,23 +59,45 @@ services:
     depends_on:
       db:
         condition: service_healthy
+      kafka:
+        condition: service_healthy
     environment:
       DB_URL: jdbc:postgresql://db:5432/afterlight
       DB_USER: afterlight
       DB_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in docker/.env}
       CONTACTS_KEY: ${CONTACTS_KEY:?Set CONTACTS_KEY in docker/.env}
       CHALLENGE_SECRET: ${CHALLENGE_SECRET:?Set CHALLENGE_SECRET in docker/.env}
+      DASHBOARD_TOKEN: ${DASHBOARD_TOKEN:?Set DASHBOARD_TOKEN in docker/.env}
+      AFTERLIGHT_MESSAGING_MODE: kafka
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
       RESCUE_CENTER_NAME: ${RESCUE_CENTER_NAME:-}
       RESCUE_CENTER_PHONE: ${RESCUE_CENTER_PHONE:-}
     ports:
-      # Bound to localhost only. 8080 and 8090 are used by other local projects.
-      - "127.0.0.1:${BACKEND_PORT:-8180}:8080"
+      # Phones upload here. 127.0.0.1 by default; set BACKEND_BIND=0.0.0.0 to reach it from phones on the LAN.
+      # 8080 and 8090 are used by other local projects.
+      - "${BACKEND_BIND:-127.0.0.1}:${BACKEND_PORT:-8180}:8080"
     healthcheck:
       test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8080 && printf \"GET /actuator/health/readiness HTTP/1.0\\r\\n\\r\\n\" >&3 && grep -q UP <&3'"]
       interval: 10s
       timeout: 5s
       retries: 12
-      start_period: 30s
+      start_period: 40s
+
+  dashboard:
+    build:
+      context: ./dashboard
+    image: afterlight-dashboard:local
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${DASHBOARD_PORT:-8181}:8080"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8080/healthz"]
+      interval: 10s
+      timeout: 3s
+      retries: 6
 
 volumes:
   db-data:
