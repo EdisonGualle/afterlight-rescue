@@ -60,7 +60,9 @@ class RejectedRequestTest {
             rejected("unknown property named after the marker", "envelopes[0]:unknownProperty") {
                 post(SYNC, batch(envelope(extra = ",\"$it\":1")))
             },
-            rejected("unquoted token in the JSON", "envelopes[0].headerBytes:malformedJson") {
+            // A syntax error stops Jackson before it binds the value to its property, so the path it
+            // reports ends at the enclosing element. The value itself is still kept out.
+            rejected("unquoted token in the JSON", "envelopes[0]:malformedJson") {
                 post(SYNC, """{"envelopes":[{"headerBytes":$it}]}""")
             },
             rejected("non-numeric dashboard limit", "limit:typeMismatch") {
