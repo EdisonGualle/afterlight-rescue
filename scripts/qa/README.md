@@ -45,7 +45,6 @@ Ejecutalos desde la raíz del repo con `pwsh -File .\scripts\qa\<script>.ps1`. L
 | `release-smoke.ps1` | Instala la app minificada con R8, solo con las reglas del repo, y recorre por la UI la simulación, el SOS y el relay. | Firma con la clave debug local (`~\.android\debug.keystore`) y al final reinstala el APK debug con datos limpios. Antes hay que correr `.\gradlew.bat '-Pafterlight.minify=true' :app:assembleRelease`. |
 | `ui-lib.ps1` | Funciones de adb y uiautomator que usan los dos scripts anteriores. | Ninguno. |
 | `run-gradle.ps1` | Corre Gradle y guarda la salida en `%TEMP%\afterlight-<nombre>.log`. Por ejemplo: `.\scripts\qa\run-gradle.ps1 -Name unit -TaskLine "test"`. | Ninguno. |
-| `r8-extra-keep.pro`, `r8-extra-keep.init.gradle` | Reglas que solo se aplican en los tests y hacen pasar los tests instrumentados con R8. Uso: `.\gradlew.bat '-Pafterlight.testRelease=true' --init-script scripts/qa/r8-extra-keep.init.gradle :app:connectedAndroidTest --no-configuration-cache` | Ninguno. |
 
 Los scripts se copiaron al repo reemplazando las rutas absolutas de la PC de prueba por rutas relativas al repo. Se revisó su sintaxis, pero no se volvieron a ejecutar desde la nueva ubicación.
 
@@ -57,7 +56,7 @@ Los scripts se copiaron al repo reemplazando las rutas absolutas de la PC de pru
 | `:backend:integrationTest` | 11/11. |
 | `:backend:liveTest` | 1/1. También pasa después de reiniciar la PC y con Kafka apagado. |
 | `:app:connectedDebugAndroidTest` | 15/15. |
-| Tests instrumentados con R8 (`-Pafterlight.testRelease=true`) | Con las reglas del repo fallan los 6 tests de UI de `AppFlowTest`, con `NoClassDefFoundError`. R8 elimina de la app clases que solo usa el arnés de tests de Compose: `HandlerCompat`, `MonotonicFrameClock$DefaultImpls` e `intSetOf`. Con `r8-extra-keep.pro` pasan 13 tests y se omiten 2, que solo corren en debug. |
+| Tests instrumentados con R8 (`-Pafterlight.testRelease=true`) | Con las reglas del repo fallan los 6 tests de UI de `AppFlowTest`, con `NoClassDefFoundError`. R8 elimina de la app clases que solo usa el arnés de tests de Compose: `HandlerCompat`, `MonotonicFrameClock$DefaultImpls` e `intSetOf`. Con reglas adicionales para esas clases pasan 13 tests y se omiten 2, que solo corren en debug. Esas reglas ya están en `app/proguard-test-release.pro` (rama `fix/pre-demo-hardening`). |
 | App minificada real (`release-smoke.ps1`) | 6/6, sin crashes. El APK pesa 2,19 MB, frente a 17,77 MB del debug. |
 | Flujo del demo (`app-e2e.ps1`) | Registro `REGISTERED`. El SOS se guarda unos 10 s después del toque, contando la cuenta regresiva de 5 s. El servidor lo recibe 0,5 s después de crearse y aparece en el dashboard con la notificación `SENT`, que hoy solo se escribe en el log. |
 | API (`api-checks.ps1`, 41 chequeos) | 32 PASS, 6 RISK, 2 FAIL, 1 INFO. El detalle está en la tabla siguiente. |

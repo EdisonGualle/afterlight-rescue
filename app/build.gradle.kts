@@ -1,7 +1,15 @@
+import java.util.Properties
+
 // AGP 9 compiles Kotlin itself (built-in Kotlin), so the kotlin-android plugin is not applied.
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
+}
+
+// Release signing comes from keystore.properties at the repository root (git-ignored), with
+// storeFile, storePassword, keyAlias and keyPassword. Without it, release builds stay unsigned.
+val releaseSigning: Properties? = rootProject.file("keystore.properties").takeIf { it.isFile }?.let { file ->
+    Properties().apply { file.inputStream().use { load(it) } }
 }
 
 android {
@@ -19,9 +27,20 @@ android {
         // Deliberately 36 for the spike: targeting 37 adds the ACCESS_LOCAL_NETWORK runtime
         // permission for Nearby's Wi-Fi LAN medium. Raise it once onboarding handles that permission.
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1.0-spike"
+        versionCode = 2
+        versionName = "1.0.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    }
+
+    signingConfigs {
+        if (releaseSigning != null) {
+            create("release") {
+                storeFile = file(releaseSigning.getProperty("storeFile"))
+                storePassword = releaseSigning.getProperty("storePassword")
+                keyAlias = releaseSigning.getProperty("keyAlias")
+                keyPassword = releaseSigning.getProperty("keyPassword")
+            }
+        }
     }
 
     buildTypes {
@@ -35,10 +54,12 @@ android {
             isShrinkResources = isMinifyEnabled
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             // -Pafterlight.testRelease runs the instrumented tests against the minified build, signed
-            // with the local debug key for that test only. Real releases are signed separately.
+            // with the local debug key for that test only. Real releases use the release key below.
             if (providers.gradleProperty("afterlight.testRelease").isPresent) {
                 signingConfig = signingConfigs.getByName("debug")
                 proguardFile("proguard-test-release.pro")
+            } else if (releaseSigning != null) {
+                signingConfig = signingConfigs.getByName("release")
             }
         }
     }
@@ -87,6 +108,7 @@ dependencies {
 
     testImplementation(libs.kotest.runner.junit5)
     testImplementation(libs.kotest.assertions.core)
+    testImplementation(libs.kotest.property)
 
     // Instrumented tests on an emulator or phone: Keystore, SQLite, services and UI on real Android.
     androidTestImplementation(libs.androidx.test.runner)

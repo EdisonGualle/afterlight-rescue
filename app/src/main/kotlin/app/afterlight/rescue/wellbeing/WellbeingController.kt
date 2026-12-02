@@ -24,6 +24,9 @@ sealed interface WellbeingEffect {
     data object ShowQuestion : WellbeingEffect
     data class UpdateCountdown(val secondsLeft: Long) : WellbeingEffect
     data class CreateSos(val trigger: SosTrigger, val evidence: List<Evidence>) : WellbeingEffect
+
+    /** A reading needs the question, but the phone cannot show it. Nothing is sent. */
+    data object CannotAsk : WellbeingEffect
 }
 
 data class WellbeingStep(val memory: WellbeingMemory, val effect: WellbeingEffect, val assessment: Assessment)
@@ -36,15 +39,22 @@ data class WellbeingStep(val memory: WellbeingMemory, val effect: WellbeingEffec
  * - "I'm OK" stops it; "I need help" creates a manual SOS at once.
  * - Only when the countdown ends without an answer does it create an automatic SOS, with the
  *   reading as evidence. Old or missing data never starts anything.
+ * - [canAsk] is false when the phone cannot show the question (notifications off). Silence then
+ *   proves nothing, so no automatic SOS is created and any open question is forgotten, so a later
+ *   tick never counts down from a question the person did not see (clinical-safety steering).
  */
 class WellbeingController(private val settings: WellbeingSettings = WellbeingSettings()) {
 
-    fun evaluate(memory: WellbeingMemory, samples: List<HeartRateSample>, sosActive: Boolean, nowMillis: Long): WellbeingStep {
+    fun evaluate(memory: WellbeingMemory, samples: List<HeartRateSample>, sosActive: Boolean, canAsk: Boolean, nowMillis: Long): WellbeingStep {
         val assessment = LifeSignalEngine.evaluate(
             WellbeingInput(questionAskedAtMillis = memory.questionAskedAtMillis, lastAnswer = memory.answer, heartRate = samples, sosAlreadySent = sosActive),
             settings,
             nowMillis,
         )
+        if (!canAsk) {
+            val effect = if (assessment.action == Action.None) WellbeingEffect.None else WellbeingEffect.CannotAsk
+            return WellbeingStep(memory.copy(questionAskedAtMillis = null), effect, assessment)
+        }
         return when (val action = assessment.action) {
             Action.AskAreYouOk -> WellbeingStep(memory.copy(questionAskedAtMillis = nowMillis), WellbeingEffect.ShowQuestion, assessment)
             is Action.Countdown -> WellbeingStep(memory, WellbeingEffect.UpdateCountdown((action.remainingMillis + 999) / 1000), assessment)

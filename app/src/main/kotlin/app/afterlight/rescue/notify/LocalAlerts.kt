@@ -13,9 +13,12 @@ import android.telecom.TelecomManager
 import android.telephony.SmsManager
 import android.telephony.TelephonyManager
 import androidx.core.content.ContextCompat
+import app.afterlight.protocol.LocationFix
 import app.afterlight.rescue.R
 import app.afterlight.rescue.data.AppSettings
 import app.afterlight.rescue.data.FamilyContact
+import java.text.DateFormat
+import java.util.Date
 
 /** What a direct notification attempt did, shown to the user (sos-management R8.7). */
 enum class DirectPath { SMS_SENT, SMS_COMPOSER_OPENED, CALL_STARTED, DIALER_OPENED, FAILED }
@@ -38,8 +41,22 @@ object LocalAlerts {
     fun dialEmergency(context: Context, number: String): DirectPath =
         start(context, Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", number, null)), DirectPath.DIALER_OPENED)
 
-    fun smsText(context: Context, displayName: String, atText: String, emergency: String): String =
-        context.getString(R.string.sms_template, displayName.ifBlank { context.getString(R.string.sms_someone) }, atText, emergency)
+    /** The family SMS for both the automatic escalation and the manual button, built by [FamilySms]. */
+    fun smsText(context: Context, displayName: String, sosAtMillis: Long, emergency: String, fix: LocationFix?): String {
+        val texts = FamilySmsTexts(
+            message = context.getString(R.string.sms_template),
+            position = context.getString(R.string.sms_position),
+            noPosition = context.getString(R.string.sms_no_position),
+            someone = context.getString(R.string.sms_someone),
+            sourceGnss = context.getString(R.string.sms_source_gnss),
+            sourceNetwork = context.getString(R.string.sms_source_network),
+            sourceFixedNode = context.getString(R.string.sms_source_fixed_node),
+        )
+        val time = DateFormat.getTimeInstance(DateFormat.SHORT)
+        // A fix can be hours old, so its measurement time also carries the date.
+        val dateTime = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT)
+        return FamilySms.compose(texts, displayName, time.format(Date(sosAtMillis)), emergency, fix) { dateTime.format(Date(it)) }
+    }
 
     fun canSendSms(context: Context) = granted(context, Manifest.permission.SEND_SMS) && hasTelephony(context)
 

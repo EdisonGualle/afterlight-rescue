@@ -108,6 +108,8 @@ data class WellbeingUi(
     val questionAskedAtMillis: Long? = null,
     val questionOpen: Boolean = false,
     val status: WellbeingStatus = WellbeingStatus.UNCONFIRMED,
+    /** False when "Are you OK?" cannot be shown; then no automatic SOS is ever sent. */
+    val canAsk: Boolean = true,
 )
 
 /** What a paired person last answered to "Are you OK?", if asked. */
@@ -187,6 +189,7 @@ class MeshRuntime(
     private var ticker: Job? = null
     private var countdownJob: Job? = null
     private var wellbeingDeadline: Job? = null
+    private var warnedCannotAsk = false
     private var uploading = false
     private var nextUploadAt = 0L
 
@@ -360,9 +363,18 @@ class MeshRuntime(
         val permitted = status == HealthStatus.AVAILABLE && health.hasReadPermissions()
         latestSamples = if (permitted) health.heartRateSince(Instant.ofEpochMilli(now - SAMPLE_WINDOW_MILLIS)) else emptyList()
         val sosActive = ownSosActive()
-        val step = wellbeing.evaluate(settings.wellbeingMemory, latestSamples, sosActive, now)
+        val canAsk = WellbeingNotifier.canAsk(appContext)
+        if (canAsk) warnedCannotAsk = false
+        val step = wellbeing.evaluate(settings.wellbeingMemory, latestSamples, sosActive, canAsk, now)
         settings.wellbeingMemory = step.memory
         when (val effect = step.effect) {
+            WellbeingEffect.CannotAsk -> {
+                wellbeingDeadline?.cancel()
+                WellbeingNotifier.clearQuestion(appContext)
+                // Once per episode: the effect repeats on every tick while the reading stays out of range.
+                if (!warnedCannotAsk) log("watch reading out of range, but notifications are off: no question, no automatic SOS")
+                warnedCannotAsk = true
+            }
             WellbeingEffect.ShowQuestion -> {
                 log("watch reading out of range: asking \"Are you OK?\"")
                 WellbeingNotifier.showQuestion(appContext, wellbeingSettings.countdownMillis / 1000)
@@ -387,6 +399,7 @@ class MeshRuntime(
                     questionAskedAtMillis = memory.questionAskedAtMillis,
                     questionOpen = wellbeing.questionOpen(memory, ownSosActive()),
                     status = step.assessment.status,
+                    canAsk = canAsk,
                 ),
             )
         }
@@ -430,8 +443,13 @@ class MeshRuntime(
         )
         when (EscalationPlanner.next(state, context)) {
             EscalationStep.SEND_SMS -> {
-                val time = java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(settings.ownSosCreatedAt ?: now))
-                val text = LocalAlerts.smsText(appContext, settings.displayName, time, LocalAlerts.emergencyNumber(appContext, settings))
+                val text = LocalAlerts.smsText(
+                    appContext,
+                    settings.displayName,
+                    settings.ownSosCreatedAt ?: now,
+                    LocalAlerts.emergencyNumber(appContext, settings),
+                    location.lastKnownFix(),
+                )
                 val handed = LocalAlerts.sendSmsInBackground(appContext, family, text, id)
                 state = state.copy(lastSmsAttemptMillis = now)
                 log(if (handed) "SMS to ${family.size} contacts handed to the radio" else "SMS could not be handed to the radio")

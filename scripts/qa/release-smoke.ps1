@@ -1,6 +1,6 @@
 # Smoke test of the REAL minified release build (R8 with only the repository's release rules),
 # signed locally with the debug key so the emulator accepts it. Drives the main flows by UI automation,
-# because the Compose test harness itself breaks under R8 (see r8-extra-keep.pro).
+# because the Compose test harness itself breaks under R8 (the extra rules for that run are in app/proguard-test-release.pro).
 # Always restores the debug app with clean data at the end.
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = [Text.Encoding]::UTF8

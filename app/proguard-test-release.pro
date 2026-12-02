@@ -17,4 +17,13 @@
 -keep class com.google.crypto.tink.subtle.Ed25519Sign { *; }
 -keep class com.google.crypto.tink.subtle.Ed25519Sign$KeyPair { *; }
 -keep class com.google.crypto.tink.subtle.Ed25519Verify { *; }
+# Library code that only the Compose UI test harness (in the test APK) calls, so R8 strips or renames
+# it in the app APK. Observed as NoClassDefFoundError in the R8 instrumented run (QA, 2026-12-02):
+#   androidx.core.os.HandlerCompat                             (AndroidComposeUiTestEnvironment.<init>)
+#   androidx.compose.runtime.MonotonicFrameClock$DefaultImpls  (TestMonotonicFrameClock.fold)
+#   androidx.collection.IntSetKt.intSetOf                      (AndroidInputDispatcher_androidKt.<clinit>)
+-keep class androidx.core.** { *; }
+-keep class androidx.compose.runtime.** { *; }
+-keep class androidx.lifecycle.** { *; }
+-keep class androidx.collection.** { *; }
 -dontwarn androidx.test.**

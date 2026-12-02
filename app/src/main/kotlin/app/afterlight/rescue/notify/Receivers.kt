@@ -2,6 +2,7 @@ package app.afterlight.rescue.notify
 
 import android.Manifest
 import android.app.Activity
+import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -64,7 +65,7 @@ object WellbeingNotifier {
             .addAction(0, context.getString(R.string.sim_watch_ok), answer(context, Answer.OK))
             .addAction(0, context.getString(R.string.sim_watch_help), answer(context, Answer.NEED_HELP))
             .build()
-        runCatching { NotificationManagerCompat.from(context).notify(QUESTION_ID, notification) }
+        post(context, QUESTION_ID, notification)
     }
 
     fun clearQuestion(context: Context) = NotificationManagerCompat.from(context).cancel(QUESTION_ID)
@@ -80,12 +81,37 @@ object WellbeingNotifier {
             .setAutoCancel(true)
             .setContentIntent(openApp(context))
             .build()
-        runCatching { NotificationManagerCompat.from(context).notify(CHECKIN_ID, notification) }
+        post(context, CHECKIN_ID, notification)
+    }
+
+    /**
+     * True when "Are you OK?" can reach the person: notifications allowed for the app and the
+     * question channel not blocked. The wellbeing loop never sends an automatic SOS without it.
+     */
+    fun canAsk(context: Context): Boolean {
+        val manager = NotificationManagerCompat.from(context)
+        if (!canNotify(context) || !manager.areNotificationsEnabled()) return false
+        val channel = context.getSystemService(NotificationManager::class.java).getNotificationChannel(CHANNEL_ID)
+        return channel == null || channel.importance != NotificationManager.IMPORTANCE_NONE
     }
 
     private fun canNotify(context: Context) =
         Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+
+    /** The only place that posts, with the permission check inline where the call happens. */
+    private fun post(context: Context, id: Int, notification: Notification) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            return
+        }
+        try {
+            NotificationManagerCompat.from(context).notify(id, notification)
+        } catch (_: SecurityException) {
+            // Permission revoked between the check and the call: nothing is shown, nothing crashes.
+        }
+    }
 
     private fun ensureChannel(context: Context) {
         val channel = NotificationChannel(CHANNEL_ID, context.getString(R.string.wb_channel_name), NotificationManager.IMPORTANCE_HIGH).apply {

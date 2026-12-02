@@ -131,8 +131,14 @@
     <string name="real_call_emergency">Call %1$s</string>
     <string name="real_text_family">Text my contacts</string>
     <string name="real_call_family">Call %1$s</string>
-    <string name="sms_template">AFTERLIGHT: %1$s sent an SOS at %2$s. If you cannot reach them, call %3$s. This is an automatic message.</string>
+    <string name="sms_template">AFTERLIGHT: %1$s sent an SOS at %2$s. %3$s If you cannot reach them, call %4$s. This is an automatic message.</string>
+    <string name="sms_position">Last known position: %1$s,%2$s (±%3$d m, %4$s, measured %5$s).</string>
+    <string name="sms_no_position">No known position.</string>
+    <string name="setup_family_sms_position">If you send an SOS, the text to these contacts includes your last known position, its accuracy and when it was measured.</string>
     <string name="sms_someone">Someone</string>
+    <string name="sms_source_gnss">GPS</string>
+    <string name="sms_source_network">network</string>
+    <string name="sms_source_fixed_node">fixed node</string>
     <!-- Rescuer -->
     <string name="rescuer_pairing_title">Your pairing code</string>
     <string name="rescuer_pairing_hint">Give this code to the people you respond to. Compare the fingerprint on both screens before they save it.</string>
@@ -200,6 +206,8 @@
     <string name="watch_grant">Allow reading heart rate and steps</string>
     <string name="watch_needs_relay">Watch monitoring runs while the relay is on.</string>
     <string name="watch_no_data">No recent heart-rate data. Missing data is never an alarm.</string>
+    <string name="watch_needs_notifications">Allow notifications to use watch monitoring. The app must be able to ask \"Are you OK?\" first. It never sends an automatic SOS for a question you could not see.</string>
+    <string name="watch_open_notification_settings">Open notification settings</string>
     <string name="watch_latest">Heart rate %1$d bpm, measured %2$d min ago (%3$s)</string>
     <string name="watch_debug_reading">Debug build: write a 42 bpm test reading to Health Connect</string>
     <string name="wb_channel_name">Are you OK?</string>

@@ -1,9 +1,13 @@
 package app.afterlight.rescue.ui
 
+import android.Manifest
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import android.provider.ContactsContract
+import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContract
 import androidx.activity.result.contract.ActivityResultContracts
@@ -48,6 +52,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
 import androidx.health.connect.client.PermissionController
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
@@ -80,6 +85,7 @@ import app.afterlight.rescue.mesh.RuntimeProblem
 import app.afterlight.rescue.notify.DirectPath
 import app.afterlight.rescue.notify.EmergencyNumbers
 import app.afterlight.rescue.notify.LocalAlerts
+import app.afterlight.rescue.notify.WellbeingNotifier
 import kotlinx.coroutines.delay
 import java.text.DateFormat
 import java.util.Date
@@ -289,7 +295,7 @@ private fun CitizenPanel(runtime: MeshRuntime, settings: AppSettings) {
     if (family.isNotEmpty()) {
         OutlinedButton(
             onClick = {
-                val text = LocalAlerts.smsText(context, settings.displayName, DateFormat.getTimeInstance(DateFormat.SHORT).format(Date()), emergency)
+                val text = LocalAlerts.smsText(context, settings.displayName, System.currentTimeMillis(), emergency, settings.lastKnownFix)
                 directResult = LocalAlerts.smsFamily(context, family, text)
             },
             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
@@ -324,6 +330,19 @@ private fun WatchPanel(runtime: MeshRuntime, settings: AppSettings) {
     val permissionLauncher = rememberLauncherForActivityResult(PermissionController.createRequestPermissionResultContract()) {
         runtime.setWatchMonitoring(enabled)
     }
+    // An automatic SOS needs an unanswered "Are you OK?", so monitoring stays off until the
+    // question can reach the person. Re-checked on resume, after the person visits Settings.
+    val context = LocalContext.current
+    var canAsk by remember { mutableStateOf(WellbeingNotifier.canAsk(context)) }
+    var triedWithoutNotifications by remember { mutableStateOf(false) }
+    val notificationLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+        canAsk = WellbeingNotifier.canAsk(context)
+        if (canAsk) {
+            enabled = true
+            runtime.setWatchMonitoring(true)
+        }
+    }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { canAsk = WellbeingNotifier.canAsk(context) }
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(wb.questionOpen) {
         while (wb.questionOpen) {
@@ -339,7 +358,29 @@ private fun WatchPanel(runtime: MeshRuntime, settings: AppSettings) {
                     Text(stringResource(R.string.watch_title), style = MaterialTheme.typography.titleMedium)
                     Text(stringResource(R.string.watch_hint), style = MaterialTheme.typography.bodySmall)
                 }
-                Switch(checked = enabled, onCheckedChange = { enabled = it; runtime.setWatchMonitoring(it) })
+                Switch(checked = enabled, onCheckedChange = { wanted ->
+                    when {
+                        !wanted || WellbeingNotifier.canAsk(context) -> {
+                            enabled = wanted
+                            runtime.setWatchMonitoring(wanted)
+                        }
+                        needsNotificationPermission(context) -> {
+                            triedWithoutNotifications = true
+                            notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        }
+                        else -> triedWithoutNotifications = true
+                    }
+                })
+            }
+            if (!canAsk && (enabled || triedWithoutNotifications)) {
+                Text(
+                    stringResource(R.string.watch_needs_notifications),
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                )
+                OutlinedButton(onClick = { openNotificationSettings(context) }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                    Text(stringResource(R.string.watch_open_notification_settings))
+                }
             }
             if (!enabled) return@Column
             when (wb.health) {
@@ -374,6 +415,15 @@ private fun WatchPanel(runtime: MeshRuntime, settings: AppSettings) {
             }
         }
     }
+}
+
+private fun needsNotificationPermission(context: Context): Boolean =
+    Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+        ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+
+private fun openNotificationSettings(context: Context) {
+    val intent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+    runCatching { context.startActivity(intent) }
 }
 
 private fun debugWritePermission(runtime: MeshRuntime): Set<String> =
@@ -630,6 +680,7 @@ private fun SetupPanel(runtime: MeshRuntime, settings: AppSettings, role: Role, 
     if (role == Role.CITIZEN) {
         Text(stringResource(R.string.setup_family_title), style = MaterialTheme.typography.titleSmall)
         Text(stringResource(R.string.setup_family_hint), style = MaterialTheme.typography.bodySmall)
+        Text(stringResource(R.string.setup_family_sms_position), style = MaterialTheme.typography.bodySmall)
         family.forEach { contact ->
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
