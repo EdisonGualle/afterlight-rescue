@@ -40,7 +40,7 @@ Response, one result per envelope in request order:
 | `DUPLICATE` | Valid, already stored. Uploading again is safe (idempotent) |
 | `REJECTED` | Failed a check; `reason` names it (for example `INVALID_SIGNATURE`, `EXPIRED`) |
 
-Invalid request bodies (empty batch, more than 100 envelopes, unknown fields, out-of-range values) return HTTP 400.
+Invalid request bodies (empty batch, more than 100 envelopes, unknown fields, out-of-range values) return HTTP 400. The error body names each failed field and check, for example `{"field":"envelopes[0].hopCount","code":"Max"}`, but never the rejected value. The backend log gets one line with the same information.
 
 `GET /actuator/health` is the only management endpoint exposed.
 
