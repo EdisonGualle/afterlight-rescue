@@ -21,34 +21,32 @@ git switch fix/pre-demo-hardening
 - Hace falta un JDK 21 en `JAVA_HOME`. El backend no compila con Java 11 ni 17.
 - Gradle descarga solo Android SDK Platform 37.1 la primera vez.
 
-## Estado de esta rama
+## Estado de esta rama (actualizado el 02/12/2026)
 
 | Commit | Contenido | Estado |
 |---|---|---|
-| `772d7a3 chore(wip): ...` | Primera parte de T1: `backend/src/main/kotlin/app/afterlight/backend/web/RejectedRequestAdvice.kt`, dos tests en `backend/src/test/kotlin/app/afterlight/backend/web/` y una línea en `backend/README.md`. | **Verificado a medias.** `:backend:test` pasa. Faltan `:backend:integrationTest` y los chequeos G1 y G2 contra el stack reconstruido. Lo escribió un proceso que se interrumpió antes de terminar. |
-| `docs: ...` | `scripts/qa/` y este documento. | Listo. |
-
-Antes de hacer merge del commit WIP:
-
-```powershell
-.\gradlew.bat :backend:test :backend:integrationTest
-.\scripts\up.ps1                        # reconstruye el backend con el cambio
-pwsh -File .\scripts\qa\api-checks.ps1  # G1 y G2 tienen que dar PASS
-```
+| `772d7a3 chore(wip): ...` y `4d74240 test(backend): ...` | T1: `RejectedRequestAdvice.kt`, sus tests y una línea en `backend/README.md`. El segundo commit corrige la expectativa de un caso del test. | **Verificado.** `:backend:integrationTest` 35/35. `api-checks.ps1` contra el stack reconstruido: G1 y G2 PASS, 34 PASS, 0 FAIL, 6 RISK, 1 INFO. |
+| `c503cb7 docs: ...` | `scripts/qa/` y este documento. | Listo. |
+| `acc97f4 fix(app): ...` | T2, T3 y T5 en la app. | **Verificado:** `./gradlew test` 141/141 y `:app:lintDebug` con 0 errores (48 warnings, como antes). En el emulador Pixel 7, API 34: `connectedDebugAndroidTest` 15/15 (la prueba del reloj falló una vez con el equipo sin memoria y pasó al repetirla sola), y con R8 (`-Pafterlight.testRelease=true`, sin script extra) 0 fallos y 2 omitidas que solo corren en debug. |
+| `796478f fix(dashboard): ...` | T4. | **Verificado:** los integration tests y el stack reconstruido muestran `provider=log`, `notificationsReachPeople=false` y los textos nuevos. |
 
 ## Antes del demo, en este orden
 
+> T1 a T5 están hechos en esta rama. Cada tarea conserva su descripción original y una línea **Hecho** que dice cómo quedó.
+
 1. **T1. Sacar los datos personales de los logs del backend** (api-checks G1 y G2).
    - El problema: Spring escribe en el log, en nivel WARN, el nombre y el teléfono rechazados de un registro inválido. Con un `encryptedPayload` gigante copia el payload entero. Esto contradice la spec `security-privacy` R8.2.
-   - El código está en el commit WIP. Falta verificarlo con los comandos de arriba.
+   - **Hecho.** Verificado con `:backend:integrationTest` y `api-checks.ps1` (G1 y G2 PASS).
 2. **T2. Resolver los 2 errores de lint y no ocultar la pregunta "Are you OK?".**
    - `app/src/main/kotlin/app/afterlight/rescue/notify/Receivers.kt:67` y `:83` llaman a `notify()` sin revisar el permiso. Por eso `:app:lintDebug` falla.
    - Si el usuario negó las notificaciones, la pregunta no aparece, pero el SOS automático igual sale a los 120 s (`MeshRuntime.kt` ~368). Eso es una falsa alarma.
    - El arreglo: revisar el permiso antes de `notify()`, no dejar activar el monitoreo del reloj sin el permiso de notificaciones, y explicar el motivo en ese panel.
+   - **Hecho.** Sin notificaciones, el bucle no pregunta, no cuenta y nunca manda un SOS automático; además olvida una pregunta abierta, para que un tick posterior no dispare por una pregunta que nadie vio. Tiene una prueba de propiedades. El interruptor del reloj pide el permiso y explica el motivo. Lint: 0 errores.
 3. **T3. Pasar a la app las reglas de R8 que solo usan los tests.**
    - Copiar el contenido de `scripts/qa/r8-extra-keep.pro` a `app/proguard-test-release.pro`. Después tiene que pasar `.\gradlew.bat '-Pafterlight.testRelease=true' :app:connectedAndroidTest --no-configuration-cache` sin el init script.
    - Opcional: firmar el release con `keystore.properties`, que ya está en `.gitignore`, para entregar un APK firmado a los jueces.
    - Ojo: el release no acepta HTTP (`app/src/main/res/xml/network_security_config.xml`), así que no se conecta al stack local sin HTTPS.
+   - **Hecho.** Las reglas están en `app/proguard-test-release.pro` y se borraron los archivos temporales de `scripts/qa/`. El release se firma con `keystore.properties` (ignorado por git) si existe. La clave está fuera del repo, en `%USERPROFILE%\.afterlight\afterlight-release.jks`: hay que respaldarla junto con `keystore.properties`. `.\gradlew.bat '-Pafterlight.minify=true' :app:assembleRelease` genera un APK de 2,22 MB firmado con esa clave (verificado con `apksigner`).
 4. **T4. Poner textos honestos en el dashboard.**
    - Hoy dice "Notified", pero no hay proveedor de SMS: `LoggingNotificationDispatcher` solo escribe en el log (`NotificationService.kt` ~43-54).
    - También dice "Confirmed by a rescuer" con cualquier ACK, aunque el firmante no esté verificado (`DashboardApi.kt` ~55-56 y ~87).
@@ -57,12 +55,14 @@ pwsh -File .\scripts\qa\api-checks.ps1  # G1 y G2 tienen que dar PASS
      - Cambiar "Notified" por "Prepared, log only (no SMS provider)".
      - Mostrar "ACK received (signer not verified)" y "Sightings (unverified)".
      - Los textos están en `docker/dashboard/index.html` (~27-28) y `docker/dashboard/app.js` (~37, ~63).
+   - **Hecho.** El resumen trae `notificationProvider` y `notificationsReachPeople`. Con el proveedor de log el panel dice "Prepared, log only (no SMS provider)" y avisa que nadie es contactado.
 5. **T5. Poner la última posición conocida en el SMS a la familia.**
    - La plantilla (`app/src/main/res/values/strings.xml` ~134) avisa que hay un SOS, pero no dice dónde.
    - El SMS debe llevar la posición con su precisión, fuente y hora de medición, o decir que no hay posición conocida.
    - Los decimales deben salir iguales en cualquier idioma del teléfono.
    - Un solo armador de mensajes para el SMS automático y el manual, con test JVM.
    - Avisarlo en la pantalla Setup.
+   - **Hecho.** `FamilySms` arma los dos SMS. Los tests leen las plantillas reales de `strings.xml` y prueban 5 idiomas del teléfono. No se probó un envío real: hace falta una SIM.
 
 ## Después del demo
 

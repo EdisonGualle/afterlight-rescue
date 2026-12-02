@@ -14,6 +14,9 @@ This file feeds the required "Kiro usage report" of the submission. Fill it in a
 | 2026-11-24 | Property-based tests | 26 Kotest properties and examples for the protocol, including "any flipped bit is rejected" | `core/protocol/src/test` |
 | 2026-11-24 | Tests caught a real bug | An HTTP test showed Bean Validation silently skipped fields inside list elements; fixed with the `-Xemit-jvm-type-annotations` compiler flag | `backend/build.gradle.kts`, commit `a4a5120` |
 | 2026-11-24 | Hooks | `guardrails-on-save` script run on the Android code: no sensitive logging, no secrets, no health claims | commit `1536325` |
+| 2026-12-02 | Steering (clinical safety) | The rule "inactivity alone never triggers an SOS" exposed a real false alarm found in QA: with notifications denied, the watch path sent an automatic SOS for a question nobody saw. Fixed and pinned by a property test | commit `acc97f4`, `RealModeLogicTest` |
+| 2026-12-02 | Property-based tests | "With notifications off, no reading, answer or time ever creates an SOS or a question"; coordinates in the family SMS read back within 1e-5 in any phone language | `app/src/test` |
+| 2026-12-02 | Steering (honesty) | Dashboard texts changed from "Notified" / "Confirmed by a rescuer" to what the server really does (log-only provider, unverified ACK signer) | commit `796478f` |
 | | Analyze Requirements | | |
 | | Design / tasks generated in the IDE | | |
 | | Property-based tests | | |

@@ -54,7 +54,7 @@ Persistence uses plain SQLite behind the `MessageStore` port instead of Room, to
 
 Work in progress (started 2026-11-23).
 
-Last update 2026-11-25. 116 automated tests pass (`./gradlew test :backend:integrationTest`).
+Last update 2026-12-02. 141 unit and property tests (`./gradlew test`) and 35 integration tests (`./gradlew :backend:integrationTest`) pass, and Android lint reports no errors.
 
 | Part | State |
 |---|---|
@@ -64,7 +64,8 @@ Last update 2026-11-25. 116 automated tests pass (`./gradlew test :backend:integ
 | `core/mesh`: store-carry-forward engine, radio session protocol, sightings, flood limits | Done, property-tested |
 | `backend`: sync server, registration by signing key, encrypted contacts, one notification per SOS | Done, tested against real PostgreSQL. Notifications go to a logging dispatcher until an SMS or push provider is configured |
 | `app` Simulation mode: full metro scenario and watch path for judges | Done, tested on the JVM |
-| `app` Real mode: SOS button, persistence, device keys, Nearby mesh, sightings, location clues, gateway upload, dialer, SMS and call to family | Builds; **not yet tested on real phones** |
+| `app` Real mode: SOS button, persistence, device keys, Nearby mesh, sightings, location clues, gateway upload, dialer, SMS (with the last known position) and call to family | Builds; **not yet tested on real phones** |
+| `app` Watch path safety: no automatic SOS unless "Are you OK?" could be shown (notifications allowed) | Done, property-tested |
 
 Added since: Kafka event flow with a transactional outbox, rescue-center dashboard, one-command Docker stack, real watch monitoring through Health Connect, automatic SMS with retry and a call for automatic SOS, emergency number by country, QR pairing, family pairing and "Are you OK?" check-ins over the mesh, rule-based rescuer triage, and protection against inflated hop counts. Tested: 142 JVM tests (11 against real PostgreSQL and Kafka) and 15 instrumented tests on an Android 16 emulator.
 
