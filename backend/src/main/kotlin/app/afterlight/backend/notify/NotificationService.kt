@@ -38,14 +38,24 @@ class SosAlert(val sosId: UUID, val displayName: String, val createdAt: Instant,
 /** Delivers an alert through a provider. Returns `true` when the provider accepted it. */
 fun interface NotificationDispatcher {
     fun dispatch(alert: SosAlert): Boolean
+
+    /** Shown on the dashboard so it never claims more than the provider does. */
+    val provider: String get() = "custom"
+
+    /** False when nothing reaches a person (the log-only default). */
+    val reachesPeople: Boolean get() = true
 }
 
 /**
  * Default dispatcher until an SMS or push provider is configured: records that an alert would be
  * sent, with counts only. Real providers need credentials and are wired by configuration.
+ * Nobody is contacted, and the dashboard says so.
  */
 class LoggingNotificationDispatcher : NotificationDispatcher {
     private val log = LoggerFactory.getLogger(javaClass)
+
+    override val provider: String = "log"
+    override val reachesPeople: Boolean = false
 
     override fun dispatch(alert: SosAlert): Boolean {
         log.info("notification ready sos={} contacts={} provider=log", alert.sosId, alert.contacts.size)

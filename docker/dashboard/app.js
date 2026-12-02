@@ -6,6 +6,8 @@ const TOKEN_KEY = "afterlight.dashboardToken";
 const REFRESH_MS = 5000;
 const $ = (id) => document.getElementById(id);
 let timer = null;
+// From the summary: false while the server only logs alerts (no SMS provider configured).
+let notificationsReachPeople = false;
 
 function token() { return sessionStorage.getItem(TOKEN_KEY); }
 
@@ -34,7 +36,7 @@ function cell(text, className) {
 function contactsText(row) {
   if (!row.registeredSender) return "Not registered";
   switch (row.notification) {
-    case "SENT": return "Notified";
+    case "SENT": return notificationsReachPeople ? "Notified" : "Prepared, log only";
     case "FAILED": return "Failed";
     case "RATE_LIMITED": return "Daily limit reached";
     default: return "Pending";
@@ -44,6 +46,9 @@ function contactsText(row) {
 async function refresh() {
   try {
     const [summary, rows] = await Promise.all([api("/api/v1/dashboard/summary"), api("/api/v1/dashboard/sos?limit=100")]);
+    notificationsReachPeople = summary.notificationsReachPeople === true;
+    $("sent-label").textContent = notificationsReachPeople ? "Contacts notified" : "Prepared, log only (no SMS provider)";
+    $("provider-note").hidden = notificationsReachPeople;
     $("active").textContent = summary.activeSos;
     $("acked").textContent = summary.acknowledgedSos;
     $("sent").textContent = summary.notificationsSent;
@@ -60,7 +65,7 @@ async function refresh() {
         cell(new Date(row.createdAt).toLocaleString()),
         cell(String(row.hops)),
         cell(String(row.sightings)),
-        cell(row.acknowledged ? "Confirmed" : "Not yet", row.acknowledged ? "ok" : "todo"),
+        cell(row.acknowledged ? "ACK received, signer not verified" : "Not yet", row.acknowledged ? "ok" : "todo"),
         cell(contactsText(row), row.notification === "FAILED" ? "todo" : ""),
         cell(row.id.slice(0, 8), "mono"),
       );

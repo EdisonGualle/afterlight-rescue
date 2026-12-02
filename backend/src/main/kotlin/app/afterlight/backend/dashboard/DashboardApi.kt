@@ -1,6 +1,7 @@
 package app.afterlight.backend.dashboard
 
 import app.afterlight.backend.messaging.OutboxStore
+import app.afterlight.backend.notify.NotificationDispatcher
 import app.afterlight.protocol.MessageType
 import jakarta.servlet.http.HttpServletRequest
 import jakarta.servlet.http.HttpServletResponse
@@ -30,7 +31,9 @@ data class SosRow(
     val receivedAt: Instant,
     val expiresAt: Instant,
     val hops: Int,
+    /** Sighting envelopes for this SOS. Their signers are not checked against registered nodes. */
     val sightings: Int,
+    /** An ACK envelope exists. Its signer is NOT checked against registered rescuers yet. */
     val acknowledged: Boolean,
     val registeredSender: Boolean,
     /** SENT, FAILED, RATE_LIMITED, PENDING, or null when the sender is not registered. */
@@ -39,12 +42,16 @@ data class SosRow(
 
 data class DashboardSummary(
     val activeSos: Int,
+    /** SOS with at least one ACK envelope, signer not verified. */
     val acknowledgedSos: Int,
+    /** Accepted by [notificationProvider]; with the log provider nobody was contacted. */
     val notificationsSent: Int,
     val notificationsFailed: Int,
     val outboxPending: Int,
     val registeredUsers: Int,
     val generatedAt: Instant,
+    val notificationProvider: String,
+    val notificationsReachPeople: Boolean,
 )
 
 @Repository
@@ -97,13 +104,28 @@ class DashboardQueries(private val jdbc: JdbcClient) {
 
 @RestController
 @RequestMapping("/api/v1/dashboard")
-class DashboardController(private val queries: DashboardQueries, private val outbox: OutboxStore, private val clock: Clock) {
+class DashboardController(
+    private val queries: DashboardQueries,
+    private val outbox: OutboxStore,
+    private val dispatcher: NotificationDispatcher,
+    private val clock: Clock,
+) {
 
     @GetMapping("/summary")
     fun summary(): DashboardSummary {
         val now = clock.instant()
         val c = queries.counts(now)
-        return DashboardSummary(c.getValue("active"), c.getValue("acked"), c.getValue("sent"), c.getValue("failed"), outbox.pendingCount(), c.getValue("users"), now)
+        return DashboardSummary(
+            activeSos = c.getValue("active"),
+            acknowledgedSos = c.getValue("acked"),
+            notificationsSent = c.getValue("sent"),
+            notificationsFailed = c.getValue("failed"),
+            outboxPending = outbox.pendingCount(),
+            registeredUsers = c.getValue("users"),
+            generatedAt = now,
+            notificationProvider = dispatcher.provider,
+            notificationsReachPeople = dispatcher.reachesPeople,
+        )
     }
 
     @GetMapping("/sos")

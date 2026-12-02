@@ -126,6 +126,9 @@ class KafkaIntegrationTest {
                 status { isOk() }
                 jsonPath("$.activeSos") { exists() }
                 jsonPath("$.outboxPending") { exists() }
+                // The test dispatcher is a plain provider, so the dashboard may say "notified".
+                jsonPath("$.notificationProvider") { value("custom") }
+                jsonPath("$.notificationsReachPeople") { value(true) }
             }
     }
 

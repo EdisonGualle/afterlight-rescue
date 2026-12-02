@@ -24,12 +24,13 @@
   <main id="app" hidden>
     <section class="cards" aria-label="Summary">
       <div class="card"><span id="active">–</span><small>Active SOS</small></div>
-      <div class="card"><span id="acked">–</span><small>Confirmed by a rescuer</small></div>
-      <div class="card"><span id="sent">–</span><small>Contacts notified</small></div>
+      <div class="card"><span id="acked">–</span><small>ACK received (signer not verified)</small></div>
+      <div class="card"><span id="sent">–</span><small id="sent-label">Contacts notified</small></div>
       <div class="card warn"><span id="failed">–</span><small>Notifications failed</small></div>
       <div class="card"><span id="pending">–</span><small>Events waiting for Kafka</small></div>
       <div class="card"><span id="users">–</span><small>Registered people</small></div>
     </section>
+    <p id="provider-note" class="note" hidden>No SMS provider is configured. Alerts are written to the server log only; nobody is contacted.</p>
 
     <section>
       <h2>Requests for help <small id="updated" aria-live="polite"></small></h2>
@@ -39,8 +40,8 @@
             <th scope="col">Received</th>
             <th scope="col">Sent by the person</th>
             <th scope="col">Phone hops</th>
-            <th scope="col">Sightings</th>
-            <th scope="col">Rescuer</th>
+            <th scope="col">Sightings (unverified)</th>
+            <th scope="col">Rescuer ACK</th>
             <th scope="col">Contacts</th>
             <th scope="col">Id</th>
           </tr>
