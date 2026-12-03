@@ -35,6 +35,7 @@ import app.afterlight.rescue.data.isE164
 import app.afterlight.rescue.data.truncateUtf8
 import app.afterlight.rescue.gateway.ConnectivityWatcher
 import app.afterlight.rescue.gateway.ServerClient
+import app.afterlight.rescue.gateway.answeredIds
 import app.afterlight.rescue.health.HealthReader
 import app.afterlight.rescue.health.HealthStatus
 import app.afterlight.rescue.identity.DeviceIdentity
@@ -133,7 +134,8 @@ data class MeshUiState(
     val sosCountdown: Int? = null,
     val inbox: List<InboxItem> = emptyList(),
     val carried: Int = 0,
-    val lastUploadAtMillis: Long? = null,
+    /** When the server answered for [ownSosId]. Kept in memory only, so null after a restart. */
+    val ownSosUploadedAtMillis: Long? = null,
     val registrationStatus: String? = null,
     val problem: RuntimeProblem? = null,
     val wellbeing: WellbeingUi = WellbeingUi(),
@@ -437,7 +439,7 @@ class MeshRuntime(
         val state = settings.escalation?.takeIf { it.sosId == sosId } ?: return@launchSafe
         if (sent && !state.smsSent) {
             settings.escalation = state.copy(smsSent = true)
-            log("SMS to contacts confirmed by the network")
+            log("the network confirmed sending at least one SMS to a contact; delivery is not confirmed")
             escalationTick(System.currentTimeMillis())
         } else if (!sent) {
             log("SMS not sent yet (no signal?); will retry")
@@ -547,8 +549,8 @@ class MeshRuntime(
             val name = truncateUtf8(settings.displayName, SosPayload.MAX_NAME_BYTES)
             val payload = SosPayload(trigger, name, location.currentFix(now), location.lastKnownFix(), evidence)
             val rescuer = settings.rescuer
-            // Without a paired rescuer the SOS still travels and still triggers server notifications;
-            // it is sealed to this device and to paired people. The UI says so.
+            // Without a paired rescuer the SOS still travels, and phones with a server set still
+            // upload it. It is sealed to this device and to paired people. The UI says so.
             val primaryKey = rescuer?.recipientKey ?: identity.recipientKeys.publicKey
             val primaryKeyId = rescuer?.recipientKeyId ?: identity.recipientKeys.keyId
             val recipients = (listOf(primaryKey) + settings.people.map { it.pairing.recipientKey })
@@ -559,6 +561,8 @@ class MeshRuntime(
             node.originate(factory.sos(primaryKeyId, sealed, now, id = id), now)
             val testReadingOnly = EscalationPlanner.testReadingOnly(trigger, evidence)
             settings.rememberOwnSos(id, trigger, now, testReadingOnly)
+            // A server answer for an earlier SOS says nothing about this one.
+            _state.update { it.copy(ownSosUploadedAtMillis = null) }
             settings.escalation = EscalationState(id.toString())
             log("SOS saved ($trigger), sealed for ${recipients.size} recipients")
             if (testReadingOnly) log("automatic SOS from the simulated test reading only: contacts are not texted or called")
@@ -693,9 +697,12 @@ class MeshRuntime(
     }
 
     /**
-     * Gateway role (mesh-network R10): any phone with Internet uploads what it carries: SOS and
-     * sightings so contacts are notified, ACKs so the rescue center sees what is confirmed. The HTTP
-     * call runs on the io thread; after a failure it waits unless Internet just appeared.
+     * Gateway role (mesh-network R10): a phone with Internet uploads what it carries, but only to
+     * the server set on this phone, and only when one is set. The server stores SOS and sightings.
+     * For an SOS it notifies the sender's registered contacts only if it has an SMS or push
+     * provider; the demo server only writes a log. ACKs let the rescue center see what is
+     * confirmed. The HTTP call runs on the io thread; after a failure it waits unless Internet just
+     * appeared.
      */
     private fun uploadPending(force: Boolean) {
         val now = System.currentTimeMillis()
@@ -711,10 +718,12 @@ class MeshRuntime(
             val result = withContext(ioDispatcher) { runCatching { server.upload(envelopes) } }
             uploading = false
             result.onSuccess { answered ->
-                answered.forEach { i -> pending.getOrNull(i)?.let { store.markUploaded(it.id, it.header.expiresAtMillis) } }
+                val ids = answeredIds(pending.map { it.id }, answered)
+                pending.filter { it.id in ids }.forEach { store.markUploaded(it.id, it.header.expiresAtMillis) }
                 nextUploadAt = 0
-                _state.update { it.copy(lastUploadAtMillis = System.currentTimeMillis()) }
-                log("server answered for ${answered.size} of ${pending.size}")
+                // "Reached the server" under the person's SOS only when the server answered for that SOS.
+                if (settings.ownSosId?.let { it in ids } == true) _state.update { it.copy(ownSosUploadedAtMillis = System.currentTimeMillis()) }
+                log("server answered for ${ids.size} of ${pending.size}")
             }.onFailure {
                 nextUploadAt = System.currentTimeMillis() + UPLOAD_BACKOFF_MILLIS
                 log("upload failed: ${it.javaClass.simpleName}")

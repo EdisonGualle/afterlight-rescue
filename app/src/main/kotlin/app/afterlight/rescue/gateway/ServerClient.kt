@@ -14,6 +14,13 @@ import org.json.JSONObject
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
+import java.util.UUID
+
+/**
+ * The ids the server answered for. [answered] holds indexes into [sent], as [ServerClient.upload]
+ * returns them. An index outside [sent] is ignored.
+ */
+fun answeredIds(sent: List<UUID>, answered: Set<Int>): Set<UUID> = answered.mapNotNull { sent.getOrNull(it) }.toSet()
 
 /** Minimal HTTP client for the optional sync server. Called from a background thread only. */
 class ServerClient(private val baseUrl: () -> String) {

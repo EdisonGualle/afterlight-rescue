@@ -188,7 +188,7 @@
     <string name="setup_add_family">Add contact</string>
     <string name="setup_sightings_consent">When I carry someone\'s SOS, add my approximate area (about 1 km) for the rescuer</string>
     <string name="setup_server">Sync server (optional)</string>
-    <string name="setup_server_hint">When any phone carrying your SOS finds Internet, it uploads the SOS to this server. The server notifies registered contacts only if it has an SMS or push provider; the demo server only writes a log. The server learns which registered user sent each SOS.</string>
+    <string name="setup_server_hint">Each phone that carries your SOS uploads it only to the server set on that phone, and only if one is set and the phone finds Internet. The server notifies registered contacts only if it has an SMS or push provider; the demo server only writes a log. The server learns which registered user sent each SOS.</string>
     <string name="setup_register">Register my contacts with the server</string>
     <string name="setup_register_status">Server answer: %1$s</string>
     <string name="setup_change_role">Change role</string>
@@ -220,7 +220,7 @@
     <string name="esc_no_permission">Automatic SMS is off (permission not granted). Use \"Text my contacts\" below.</string>
     <string name="esc_sms_waiting">Your contacts will be texted as soon as there is a signal.</string>
     <string name="esc_sms_retrying">No signal for the SMS yet; retrying every minute.</string>
-    <string name="esc_sms_sent">Your contacts were texted (confirmed by the network).</string>
+    <string name="esc_sms_sent">The network confirmed sending at least one SMS to a contact. Delivery is not confirmed.</string>
     <string name="esc_call_placed">The first contact was called on speaker.</string>
     <string name="esc_test_reading">Your contacts were not texted or called, because this automatic SOS came only from the simulated test reading.</string>
     <!-- People and check-ins -->

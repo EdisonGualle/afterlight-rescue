@@ -273,7 +273,7 @@ private fun CitizenPanel(runtime: MeshRuntime, settings: AppSettings) {
             }
         if (record.state == DeliveryState.EXPIRED) Text(stringResource(R.string.real_sos_expired))
         if (!record.reached(DeliveryState.RECEIVED_BY_RESCUER)) Text(stringResource(R.string.delivery_not_guaranteed))
-        state.lastUploadAtMillis?.let { Text(stringResource(R.string.real_uploaded_at, time.format(Date(it)))) }
+        state.ownSosUploadedAtMillis?.let { Text(stringResource(R.string.real_uploaded_at, time.format(Date(it)))) }
         state.escalation?.takeIf { it.sosId == state.ownSosId?.toString() }?.let { esc ->
             Text(
                 when {

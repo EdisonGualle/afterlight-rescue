@@ -97,7 +97,7 @@ class FamilySmsTest : FunSpec({
 })
 
 /** Reads `<string>` entries from the app's English resources, with Android's \' and \" escapes. */
-private fun shippedStrings(): Map<String, String> {
+internal fun shippedStrings(): Map<String, String> {
     val file = listOf("src/main/res/values/strings.xml", "app/src/main/res/values/strings.xml").map(::File).first { it.exists() }
     val nodes = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(file).getElementsByTagName("string")
     return (0 until nodes.length).associate { index ->
