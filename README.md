@@ -33,7 +33,7 @@ An Android prototype that carries an SOS from phone to phone when there is no In
   </tr>
 </table>
 
-**Pitch deck:** [docs/pitch/afterlight-rescue-pitch.pptx](docs/pitch/afterlight-rescue-pitch.pptx) (11 slides, with speaker notes)
+**Pitch deck:** [view the slides (PDF)](docs/pitch/afterlight-rescue-pitch.pdf) · [download the PowerPoint](docs/pitch/afterlight-rescue-pitch.pptx) (11 slides, with speaker notes)
 
 ## Contents
 
