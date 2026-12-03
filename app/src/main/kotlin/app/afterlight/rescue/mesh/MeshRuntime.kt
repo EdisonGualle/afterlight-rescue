@@ -330,6 +330,8 @@ class MeshRuntime(
         settings.watchMonitoring = enabled
         if (!enabled) {
             wellbeingDeadline?.cancel()
+            // Turning monitoring off ends the wellbeing loop, and with it any retry. Never silently.
+            if (settings.wellbeingMemory.pendingSos != null) log("watch monitoring off: the SOS that could not be created is no longer retried")
             settings.wellbeingMemory = app.afterlight.rescue.wellbeing.WellbeingMemory()
             WellbeingNotifier.clearQuestion(appContext)
         }
@@ -344,7 +346,7 @@ class MeshRuntime(
         wellbeingDeadline?.cancel()
         WellbeingNotifier.clearQuestion(appContext)
         log("wellbeing answer: ${answer.name}")
-        if (effect is WellbeingEffect.CreateSos) createSos(effect.trigger, effect.evidence)
+        if (effect is WellbeingEffect.CreateSos) createWellbeingSos(effect, now)
         wellbeingTick(now)
     }
 
@@ -363,15 +365,16 @@ class MeshRuntime(
         val status = health.status()
         val permitted = status == HealthStatus.AVAILABLE && health.hasReadPermissions()
         latestSamples = if (permitted) health.heartRateSince(Instant.ofEpochMilli(now - SAMPLE_WINDOW_MILLIS)) else emptyList()
-        val sos = activeOwnSos()
-        val stored = settings.wellbeingMemory
         // Steps are evidence only and matter only after an incident. They are read from the
         // incident on, so activity after an incident older than the heart-rate window still counts.
-        val incident = wellbeing.incidentAt(stored, sos)
+        val incident = wellbeing.incidentAt(settings.wellbeingMemory, activeOwnSos())
         val steps = if (permitted && incident != null) health.stepsSince(Instant.ofEpochMilli(maxOf(incident, now - MAX_STEPS_LOOKBACK_MILLIS))) else emptyList()
         val canAsk = WellbeingNotifier.canAsk(appContext)
         if (canAsk) warnedCannotAsk = false
-        val step = wellbeing.evaluate(stored, latestSamples, steps, sos, canAsk, now)
+        // Read after the last suspension: an answer or a failed SOS that another task saved while
+        // this one waited for Health Connect is never overwritten by an older copy.
+        val sos = activeOwnSos()
+        val step = wellbeing.evaluate(settings.wellbeingMemory, latestSamples, steps, sos, canAsk, now)
         settings.wellbeingMemory = step.memory
         when (val effect = step.effect) {
             WellbeingEffect.CannotAsk -> {
@@ -389,8 +392,8 @@ class MeshRuntime(
             is WellbeingEffect.UpdateCountdown -> WellbeingNotifier.showQuestion(appContext, effect.secondsLeft)
             is WellbeingEffect.CreateSos -> {
                 WellbeingNotifier.clearQuestion(appContext)
-                log("no answer: automatic SOS")
-                createSos(effect.trigger, effect.evidence)
+                log(if (effect.retry) "retrying the ${effect.trigger} SOS that could not be created" else "no answer: automatic SOS")
+                createWellbeingSos(effect, now)
             }
             WellbeingEffect.None -> if (!wellbeing.questionOpen(step.memory, ownSosActive())) WellbeingNotifier.clearQuestion(appContext)
         }
@@ -409,6 +412,13 @@ class MeshRuntime(
                 ),
             )
         }
+    }
+
+    /** An SOS the wellbeing loop decided on. If it cannot be created, it stays pending and the next tick retries it. */
+    private fun createWellbeingSos(effect: WellbeingEffect.CreateSos, now: Long) {
+        if (createSos(effect.trigger, effect.evidence)) return
+        settings.wellbeingMemory = wellbeing.sosFailed(settings.wellbeingMemory, effect, now)
+        if (!effect.retry) log("SOS kept pending: retried on the next tick")
     }
 
     /** Re-evaluates exactly when the countdown ends, instead of waiting for the next tick. */
@@ -515,7 +525,11 @@ class MeshRuntime(
 
     // --- SOS ---------------------------------------------------------------------------------
 
-    private fun createSos(trigger: SosTrigger, extraEvidence: List<Evidence>) {
+    /**
+     * Creates this person's SOS unless one is already active. Returns true when one is active after
+     * the call, false when it could not be created (reported as SOS_FAILED).
+     */
+    private fun createSos(trigger: SosTrigger, extraEvidence: List<Evidence>): Boolean {
         try {
             val now = System.currentTimeMillis()
             // The relay tick purges expired messages, but it does not run while the relay is off:
@@ -523,7 +537,7 @@ class MeshRuntime(
             node.purgeExpired(now)
             if (ownSosActive()) {
                 log("SOS already active")
-                return
+                return sosCreatedOrActive()
             }
             val evidence = buildList {
                 addAll(extraEvidence)
@@ -552,6 +566,18 @@ class MeshRuntime(
         } catch (e: Exception) {
             report(RuntimeProblem.SOS_FAILED, e)
         }
+        // Checked after a failure too: a step after saving (for example the upload) can fail.
+        return sosCreatedOrActive()
+    }
+
+    /**
+     * True when this person's own SOS is active. Then nothing the wellbeing loop kept pending may
+     * send another one, so that is cleared, even if this SOS is acknowledged before the next tick.
+     */
+    private fun sosCreatedOrActive(): Boolean {
+        val active = runCatching { ownSosActive() }.getOrDefault(false)
+        if (active) settings.wellbeingMemory = wellbeing.sosCreated(settings.wellbeingMemory)
+        return active
     }
 
     /** This person's latest SOS while it is stored, unexpired and not yet confirmed by a rescuer. */

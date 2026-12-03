@@ -158,14 +158,24 @@ class AppSettings(context: Context) {
             val answer = prefs.getString("wb_answer", null)?.let { runCatching { app.afterlight.lifesignal.Answer.valueOf(it) }.getOrNull() }
             val answeredAt = prefs.getLong("wb_answered_at", 0)
             val handledUntil = prefs.getLong("wb_handled_until", -1).takeIf { it >= 0 }
-            return app.afterlight.rescue.wellbeing.WellbeingMemory(asked, answer?.let { app.afterlight.lifesignal.UserAnswer(it, answeredAt) }, handledUntil)
+            // Absent in values stored by earlier builds: then nothing is pending.
+            val pending = prefs.getString("wb_pending_trigger", null)?.let { runCatching { app.afterlight.protocol.SosTrigger.valueOf(it) }.getOrNull() }?.let {
+                app.afterlight.rescue.wellbeing.PendingSos(it, app.afterlight.rescue.wellbeing.PendingSos.decodeEvidence(prefs.getString("wb_pending_evidence", null)), prefs.getLong("wb_pending_since", 0))
+            }
+            return app.afterlight.rescue.wellbeing.WellbeingMemory(asked, answer?.let { app.afterlight.lifesignal.UserAnswer(it, answeredAt) }, handledUntil, pending)
         }
         set(value) {
+            val wasPending = prefs.contains("wb_pending_trigger")
             val edit = prefs.edit()
             value.questionAskedAtMillis?.let { edit.putLong("wb_asked", it) } ?: edit.remove("wb_asked")
             value.answer?.let { edit.putString("wb_answer", it.answer.name).putLong("wb_answered_at", it.atMillis) } ?: edit.remove("wb_answer").remove("wb_answered_at")
             value.handledUntilMillis?.let { edit.putLong("wb_handled_until", it) } ?: edit.remove("wb_handled_until")
-            edit.apply()
+            value.pendingSos?.let {
+                edit.putString("wb_pending_trigger", it.trigger.name).putLong("wb_pending_since", it.sinceMillis)
+                    .putString("wb_pending_evidence", app.afterlight.rescue.wellbeing.PendingSos.encodeEvidence(it.evidence))
+            } ?: edit.remove("wb_pending_trigger").remove("wb_pending_since").remove("wb_pending_evidence")
+            // commit around a pending SOS: it must survive a crash, or the request for help is lost.
+            if (wasPending || value.pendingSos != null) edit.commit() else edit.apply()
         }
 
     var escalation: app.afterlight.rescue.notify.EscalationState?

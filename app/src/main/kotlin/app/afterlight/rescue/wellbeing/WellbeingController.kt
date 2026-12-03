@@ -13,8 +13,11 @@ import app.afterlight.lifesignal.WellbeingInput
 import app.afterlight.lifesignal.WellbeingSettings
 import app.afterlight.lifesignal.WellbeingStatus
 import app.afterlight.protocol.Evidence
+import app.afterlight.protocol.PayloadCodec
+import app.afterlight.protocol.SosPayload
 import app.afterlight.protocol.SosTrigger
 import app.afterlight.rescue.data.truncateUtf8
+import java.util.Base64
 
 /** Persisted between ticks and app restarts. */
 data class WellbeingMemory(
@@ -26,7 +29,27 @@ data class WellbeingMemory(
      * start a new question.
      */
     val handledUntilMillis: Long? = null,
+    /** An SOS that was decided but could not be created. Retried until an SOS exists. */
+    val pendingSos: PendingSos? = null,
 )
+
+/**
+ * An SOS the loop decided on ("I need help", or a countdown that ended without an answer) that
+ * could not be created at [sinceMillis]. The decision stands, so it is retried as it was.
+ */
+data class PendingSos(val trigger: SosTrigger, val evidence: List<Evidence>, val sinceMillis: Long) {
+    companion object {
+        /** Evidence in the protocol's own encoding, so it can be stored as text. */
+        fun encodeEvidence(evidence: List<Evidence>): String =
+            Base64.getEncoder().encodeToString(PayloadCodec.encode(SosPayload(SosTrigger.MANUAL, "", null, null, evidence.take(SosPayload.MAX_EVIDENCE))))
+
+        /** Empty when [text] cannot be read: the SOS is then retried without its evidence. */
+        fun decodeEvidence(text: String?): List<Evidence> {
+            val bytes = text?.let { runCatching { Base64.getDecoder().decode(it) }.getOrNull() } ?: return emptyList()
+            return PayloadCodec.decodeSosOrNull(bytes)?.evidence.orEmpty()
+        }
+    }
+}
 
 /** The person's own SOS while it is stored, unexpired and not yet confirmed by a rescuer. */
 data class ActiveSos(val createdAtMillis: Long, val trigger: SosTrigger)
@@ -36,7 +59,9 @@ sealed interface WellbeingEffect {
     data object None : WellbeingEffect
     data object ShowQuestion : WellbeingEffect
     data class UpdateCountdown(val secondsLeft: Long) : WellbeingEffect
-    data class CreateSos(val trigger: SosTrigger, val evidence: List<Evidence>) : WellbeingEffect
+
+    /** [retry] is true when this is a [PendingSos] that could not be created before. */
+    data class CreateSos(val trigger: SosTrigger, val evidence: List<Evidence>, val retry: Boolean = false) : WellbeingEffect
 
     /** A reading needs the question, but the phone cannot show it. Nothing is sent. */
     data object CannotAsk : WellbeingEffect
@@ -62,6 +87,9 @@ data class WellbeingStep(val memory: WellbeingMemory, val effect: WellbeingEffec
  *   Afterwards only readings measured later can start a new question, so an old question, an old
  *   "I need help" or an old reading never sends another SOS once the first one is acknowledged or
  *   expires.
+ * - If the app cannot create the SOS, it reports [sosFailed]. The episode stays closed, and every
+ *   later evaluation retries the same SOS until one exists ([sosCreated], or an active SOS). No new
+ *   question or countdown starts meanwhile: the decision was made, only the creation failed.
  */
 class WellbeingController(private val settings: WellbeingSettings = WellbeingSettings()) {
 
@@ -95,6 +123,12 @@ class WellbeingController(private val settings: WellbeingSettings = WellbeingSet
             nowMillis,
         )
         if (activeSos != null) return WellbeingStep(WellbeingMemory(handledUntilMillis = nowMillis), WellbeingEffect.None, duringSos(assessment, activeSos.trigger))
+        // Retried whatever the readings or the notifications are now. Only the evaluation at the
+        // instant of the failure (the update right after an answer) does not try again at once.
+        current.pendingSos?.let { pending ->
+            val effect = if (nowMillis == pending.sinceMillis) WellbeingEffect.None else WellbeingEffect.CreateSos(pending.trigger, pending.evidence, retry = true)
+            return WellbeingStep(current, effect, duringSos(assessment, pending.trigger))
+        }
         if (!canAsk) {
             val effect = if (assessment.action == Action.None) WellbeingEffect.None else WellbeingEffect.CannotAsk
             return WellbeingStep(current.copy(questionAskedAtMillis = null), effect, assessment)
@@ -110,11 +144,22 @@ class WellbeingController(private val settings: WellbeingSettings = WellbeingSet
     /** Records the person's answer. "I need help" must create the SOS right away, not on the next tick. */
     fun answer(memory: WellbeingMemory, answer: Answer, samples: List<HeartRateSample>, nowMillis: Long): Pair<WellbeingMemory, WellbeingEffect> {
         if (answer == Answer.NEED_HELP) {
-            // The SOS is this answer's only effect: nothing stored can send it a second time.
+            // The SOS is this answer's only effect: nothing stored can send it a second time. If it
+            // cannot be created, the app reports [sosFailed] and later evaluations retry it.
             return WellbeingMemory(handledUntilMillis = nowMillis) to WellbeingEffect.CreateSos(SosTrigger.MANUAL, evidenceFrom(unhandled(memory, samples), nowMillis))
         }
         return memory.copy(answer = UserAnswer(answer, nowMillis)) to WellbeingEffect.None
     }
+
+    /**
+     * The app could not create the SOS of [effect] at [nowMillis]. The episode stays closed and the
+     * SOS becomes pending, so the next evaluation retries it. A failed retry keeps the first one.
+     */
+    fun sosFailed(memory: WellbeingMemory, effect: WellbeingEffect.CreateSos, nowMillis: Long): WellbeingMemory =
+        if (memory.pendingSos != null) memory else memory.copy(pendingSos = PendingSos(effect.trigger, effect.evidence, nowMillis))
+
+    /** An own SOS exists now, so nothing pending may send another one. */
+    fun sosCreated(memory: WellbeingMemory): WellbeingMemory = memory.copy(pendingSos = null)
 
     /** The question is open while asked, unanswered, and no SOS exists yet. */
     fun questionOpen(memory: WellbeingMemory, sosActive: Boolean): Boolean {
@@ -129,7 +174,7 @@ class WellbeingController(private val settings: WellbeingSettings = WellbeingSet
      */
     private fun settled(memory: WellbeingMemory): WellbeingMemory {
         val help = memory.answer?.takeIf { it.answer == Answer.NEED_HELP } ?: return memory
-        return WellbeingMemory(handledUntilMillis = maxOf(help.atMillis, memory.handledUntilMillis ?: help.atMillis))
+        return WellbeingMemory(handledUntilMillis = maxOf(help.atMillis, memory.handledUntilMillis ?: help.atMillis), pendingSos = memory.pendingSos)
     }
 
     /**

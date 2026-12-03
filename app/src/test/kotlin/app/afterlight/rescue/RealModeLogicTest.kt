@@ -17,6 +17,7 @@ import app.afterlight.rescue.notify.EscalationPlanner
 import app.afterlight.rescue.notify.EscalationState
 import app.afterlight.rescue.notify.EscalationStep
 import app.afterlight.rescue.wellbeing.ActiveSos
+import app.afterlight.rescue.wellbeing.PendingSos
 import app.afterlight.rescue.wellbeing.WellbeingController
 import app.afterlight.rescue.wellbeing.WellbeingEffect
 import app.afterlight.rescue.wellbeing.WellbeingMemory
@@ -38,8 +39,11 @@ import io.kotest.property.checkAll
 private const val NOW = 1_795_471_200_000L
 private const val MIN = 60_000L
 
-/** One step of a random history: time passes, then a reading arrives (0), the person answers (1) or the app ticks (2, 3). */
-private data class HistoryStep(val advanceMillis: Long, val kind: Int, val bpm: Int, val ageMillis: Long, val canAsk: Boolean, val sosActive: Boolean)
+/**
+ * One step of a random history: time passes, then a reading arrives (0), the person answers (1) or the app ticks (2, 3).
+ * [created] is whether the app manages to create an SOS asked for at this step.
+ */
+private data class HistoryStep(val advanceMillis: Long, val kind: Int, val bpm: Int, val ageMillis: Long, val canAsk: Boolean, val sosActive: Boolean, val created: Boolean = true)
 
 class RealModeLogicTest : FunSpec({
     val controller = WellbeingController()
@@ -289,6 +293,182 @@ class RealModeLogicTest : FunSpec({
         automatic.effect shouldBe WellbeingEffect.None
         automatic.assessment.status shouldBe WellbeingStatus.UNCONFIRMED
         automatic.assessment.findings.single { it.kind == FindingKind.NO_ANSWER_YET }.measuredAtMillis shouldBe sosAt
+    }
+
+    // --- An SOS that could not be created ---
+
+    test("retry: a failed \"I need help\" is retried as a manual SOS on every later tick until an SOS exists") {
+        val asked = eval(WellbeingMemory(), low(NOW), false, NOW).memory
+        val (afterHelp, effect) = controller.answer(asked, Answer.NEED_HELP, low(NOW), NOW + 5_000)
+        val sos = effect.shouldBeInstanceOf<WellbeingEffect.CreateSos>()
+        val failed = controller.sosFailed(afterHelp, sos, NOW + 5_000)
+        failed.pendingSos shouldBe PendingSos(SosTrigger.MANUAL, sos.evidence, NOW + 5_000)
+        // The update that runs right after the answer, at the same instant, does not try again at once.
+        eval(failed, low(NOW), false, NOW + 5_000).effect shouldBe WellbeingEffect.None
+
+        val retry = WellbeingEffect.CreateSos(SosTrigger.MANUAL, sos.evidence, retry = true)
+        val next = eval(failed, low(NOW), false, NOW + 20_000)
+        next.effect shouldBe retry
+        next.assessment.status shouldBe WellbeingStatus.HELP_REQUESTED
+        // A failed retry keeps the first pending SOS, so the tick after it retries again: no data
+        // and notifications off change nothing, the person already asked for help.
+        val again = controller.sosFailed(next.memory, retry, NOW + 20_000)
+        again.pendingSos shouldBe failed.pendingSos
+        eval(again, emptyList(), false, NOW + 35_000, canAsk = false).effect shouldBe retry
+
+        // Created at last: nothing is pending, so nothing is sent again, even if that SOS is
+        // acknowledged before the next tick.
+        val created = controller.sosCreated(again)
+        created.pendingSos shouldBe null
+        eval(created, low(NOW), false, NOW + 50_000).effect shouldBe WellbeingEffect.None
+    }
+
+    test("retry: a failed automatic SOS is retried with its reading on the next tick, without a new question or countdown") {
+        val asked = eval(WellbeingMemory(), low(NOW), false, NOW).memory
+        val end = eval(asked, low(NOW), false, NOW + 2 * MIN)
+        val sos = end.effect.shouldBeInstanceOf<WellbeingEffect.CreateSos>()
+        sos.trigger shouldBe SosTrigger.AUTOMATIC_NO_RESPONSE
+        val failed = controller.sosFailed(end.memory, sos, NOW + 2 * MIN)
+        val retry = WellbeingEffect.CreateSos(SosTrigger.AUTOMATIC_NO_RESPONSE, sos.evidence, retry = true)
+        // The newest reading is back in range: the decision was already made, so it is retried as it was.
+        val backInRange = low(NOW) + HeartRateSample(70, NOW + 2 * MIN + 5_000, NOW + 2 * MIN + 5_000, "watch")
+        val next = eval(failed, backInRange, false, NOW + 2 * MIN + 15_000)
+        next.effect shouldBe retry
+        (next.effect as WellbeingEffect.CreateSos).evidence.single().shouldBeInstanceOf<Evidence.HeartRate>().bpm shouldBe 42
+        next.assessment.status shouldBe WellbeingStatus.UNCONFIRMED
+        // A new low reading asks nothing either, and neither do notifications that are now off.
+        eval(next.memory, low(NOW + 3 * MIN), false, NOW + 3 * MIN).effect shouldBe retry
+        eval(next.memory, low(NOW + 3 * MIN), false, NOW + 3 * MIN, canAsk = false).effect shouldBe retry
+        controller.questionOpen(next.memory, sosActive = false) shouldBe false
+    }
+
+    test("retry: once an SOS exists, the same answer or reading never sends a second one") {
+        val asked = eval(WellbeingMemory(), low(NOW), false, NOW).memory
+        val (afterHelp, effect) = controller.answer(asked, Answer.NEED_HELP, low(NOW), NOW + 5_000)
+        val failed = controller.sosFailed(afterHelp, effect as WellbeingEffect.CreateSos, NOW + 5_000)
+        // Another SOS is already active (the SOS button, a check-in): the pending one is satisfied.
+        val during = eval(failed, low(NOW), sosActive = true, nowMillis = NOW + MIN)
+        during.effect shouldBe WellbeingEffect.None
+        during.memory.pendingSos shouldBe null
+        // That SOS is acknowledged or expires: the old answer and the old reading send nothing.
+        eval(during.memory, low(NOW), sosActive = false, nowMillis = NOW + 10 * MIN).effect shouldBe WellbeingEffect.None
+        eval(during.memory, emptyList(), sosActive = false, nowMillis = NOW + 10 * MIN).effect shouldBe WellbeingEffect.None
+    }
+
+    test("a second \"I need help\" after a handled episode creates an SOS when none is active") {
+        val asked = eval(WellbeingMemory(), low(NOW), false, NOW).memory
+        val (afterHelp, first) = controller.answer(asked, Answer.NEED_HELP, low(NOW), NOW + 5_000)
+        first.shouldBeInstanceOf<WellbeingEffect.CreateSos>().trigger shouldBe SosTrigger.MANUAL
+        // The first SOS is active, then acknowledged: the episode is handled.
+        val handled = eval(afterHelp, low(NOW), sosActive = true, nowMillis = NOW + MIN).memory
+        eval(handled, low(NOW), sosActive = false, nowMillis = NOW + 10 * MIN).effect shouldBe WellbeingEffect.None
+        // A new low reading asks again, and a new "I need help" creates a new SOS.
+        val askedAgain = eval(handled, low(NOW + 20 * MIN), false, NOW + 20 * MIN)
+        askedAgain.effect shouldBe WellbeingEffect.ShowQuestion
+        val (_, second) = controller.answer(askedAgain.memory, Answer.NEED_HELP, low(NOW + 20 * MIN), NOW + 21 * MIN)
+        second.shouldBeInstanceOf<WellbeingEffect.CreateSos>().trigger shouldBe SosTrigger.MANUAL
+        // Also without a new question: the request is explicit.
+        controller.answer(handled, Answer.NEED_HELP, emptyList(), NOW + 30 * MIN).second.shouldBeInstanceOf<WellbeingEffect.CreateSos>().trigger shouldBe SosTrigger.MANUAL
+    }
+
+    test("pending SOS: its evidence is stored as text and read back unchanged; unreadable text reads as no evidence") {
+        val evidence = listOf(
+            Evidence.HeartRate(42, NOW, SIMULATED_SOURCE),
+            Evidence.Steps(120, NOW - MIN, NOW, "Galaxy Watch"),
+            Evidence.Shaking(NOW - 2 * MIN, 2_500),
+        )
+        PendingSos.decodeEvidence(PendingSos.encodeEvidence(evidence)) shouldBe evidence
+        PendingSos.decodeEvidence(PendingSos.encodeEvidence(emptyList())) shouldBe emptyList()
+        PendingSos.decodeEvidence(null) shouldBe emptyList()
+        PendingSos.decodeEvidence("not base64!") shouldBe emptyList()
+        PendingSos.decodeEvidence("AAECAw==") shouldBe emptyList()
+    }
+
+    test("property: a pending SOS is retried by every later evaluation, whatever the readings, steps or notifications, until an SOS is active") {
+        val arbPending = Arb.bind(Arb.enum<SosTrigger>(), Arb.list(arbHr, 0..1), arbTime) { trigger, hr, since ->
+            PendingSos(trigger, hr.map { Evidence.HeartRate(it.bpm, it.measuredAtMillis, it.source) }, since)
+        }
+        checkAll(arbMemory, arbPending, Arb.list(arbHr, 0..4), Arb.list(arbSteps, 0..4), Arb.boolean(), Arb.long(1L..300 * MIN)) { memory, pending, hr, steps, canAsk, later ->
+            val now = pending.sinceMillis + later
+            val waiting = memory.copy(pendingSos = pending)
+            val step = controller.evaluate(waiting, hr, steps, null, canAsk, now)
+            step.effect shouldBe WellbeingEffect.CreateSos(pending.trigger, pending.evidence, retry = true)
+            step.memory.pendingSos shouldBe pending
+            controller.evaluate(waiting, hr, steps, ActiveSos(now, SosTrigger.MANUAL), canAsk, now).memory.pendingSos shouldBe null
+        }
+    }
+
+    test("property: with failed creations, every decided SOS is retried until one exists and is never sent twice") {
+        val countdown = WellbeingSettings().countdownMillis
+        val base = Arb.bind(Arb.long(0L..5 * MIN), Arb.int(0..3), Arb.int(20..200), Arb.long(0L..15 * MIN), Arb.int(0..9), Arb.int(0..9)) { advance, kind, bpm, age, ask, sos ->
+            HistoryStep(advance, kind, bpm, age, canAsk = ask != 0, sosActive = sos == 0)
+        }
+        val steps = Arb.bind(base, Arb.boolean()) { step, created -> step.copy(created = created) }
+        checkAll(Arb.list(steps, 1..40)) { history ->
+            var memory = WellbeingMemory()
+            var samples = emptyList<HeartRateSample>()
+            var now = NOW
+            var shownAt: Long? = null
+            // The decided SOS that could not be created yet, and when its creation failed.
+            var owed: WellbeingEffect.CreateSos? = null
+            var owedSince = 0L
+            fun attempt(effect: WellbeingEffect.CreateSos, created: Boolean) {
+                if (effect.retry) effect shouldBe owed.shouldNotBeNull().copy(retry = true)
+                if (created) {
+                    memory = controller.sosCreated(memory)
+                    owed = null
+                } else {
+                    memory = controller.sosFailed(memory, effect, now)
+                    if (!effect.retry) {
+                        owed = effect
+                        owedSince = now
+                    }
+                }
+            }
+            for (step in history) {
+                now += step.advanceMillis
+                when (step.kind) {
+                    0 -> samples = samples + HeartRateSample(step.bpm, now - step.ageMillis, now, "watch")
+                    1 -> {
+                        val (next, effect) = controller.answer(memory, Answer.entries[step.bpm % Answer.entries.size], samples, now)
+                        memory = next
+                        shownAt = null
+                        if (effect is WellbeingEffect.CreateSos) {
+                            // A new explicit request replaces what was owed.
+                            owed = null
+                            attempt(effect, step.created)
+                        }
+                    }
+                    else -> {
+                        val result = eval(memory, samples, step.sosActive, now, step.canAsk)
+                        memory = result.memory
+                        val effect = result.effect
+                        val pending = owed
+                        when {
+                            step.sosActive -> {
+                                effect shouldBe WellbeingEffect.None
+                                memory.pendingSos shouldBe null
+                                owed = null
+                            }
+                            pending != null && now != owedSince -> effect shouldBe pending.copy(retry = true)
+                            pending != null -> effect shouldBe WellbeingEffect.None
+                            // Nothing owed: an SOS here is a new automatic decision after a full countdown.
+                            effect is WellbeingEffect.CreateSos -> {
+                                effect.retry shouldBe false
+                                effect.trigger shouldBe SosTrigger.AUTOMATIC_NO_RESPONSE
+                                (now - shownAt.shouldNotBeNull() >= countdown) shouldBe true
+                            }
+                        }
+                        if (effect == WellbeingEffect.ShowQuestion) shownAt = now
+                        if (effect is WellbeingEffect.CreateSos) {
+                            shownAt = null
+                            attempt(effect, step.created)
+                        }
+                        if (step.sosActive || !step.canAsk) shownAt = null
+                    }
+                }
+            }
+        }
     }
 
     fun ctx(trigger: SosTrigger = SosTrigger.MANUAL, sms: Boolean = true, call: Boolean = true, family: Int = 1, active: Boolean = true, now: Long = NOW) =
