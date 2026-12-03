@@ -14,6 +14,7 @@ import android.telephony.SmsManager
 import android.telephony.TelephonyManager
 import androidx.core.content.ContextCompat
 import app.afterlight.protocol.LocationFix
+import app.afterlight.protocol.SosTrigger
 import app.afterlight.rescue.R
 import app.afterlight.rescue.data.AppSettings
 import app.afterlight.rescue.data.FamilyContact
@@ -42,9 +43,10 @@ object LocalAlerts {
         start(context, Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", number, null)), DirectPath.DIALER_OPENED)
 
     /** The family SMS for both the automatic escalation and the manual button, built by [FamilySms]. */
-    fun smsText(context: Context, displayName: String, sosAtMillis: Long, emergency: String, fix: LocationFix?): String {
+    fun smsText(context: Context, trigger: SosTrigger, displayName: String, sosAtMillis: Long, emergency: String, fix: LocationFix?): String {
         val texts = FamilySmsTexts(
             message = context.getString(R.string.sms_template),
+            automaticMessage = context.getString(R.string.sms_template_automatic),
             position = context.getString(R.string.sms_position),
             noPosition = context.getString(R.string.sms_no_position),
             someone = context.getString(R.string.sms_someone),
@@ -55,7 +57,7 @@ object LocalAlerts {
         val time = DateFormat.getTimeInstance(DateFormat.SHORT)
         // A fix can be hours old, so its measurement time also carries the date.
         val dateTime = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT)
-        return FamilySms.compose(texts, displayName, time.format(Date(sosAtMillis)), emergency, fix) { dateTime.format(Date(it)) }
+        return FamilySms.compose(texts, trigger, displayName, time.format(Date(sosAtMillis)), emergency, fix) { dateTime.format(Date(it)) }
     }
 
     fun canSendSms(context: Context) = granted(context, Manifest.permission.SEND_SMS) && hasTelephony(context)

@@ -126,12 +126,13 @@
     <string name="real_sos_cancel">Cancel</string>
     <string name="real_no_rescuer_warning">No rescuer paired: your SOS still travels and your contacts can be notified, but rescuers cannot read its details. Pair below.</string>
     <string name="real_sos_expired">This request expired. You can send a new one.</string>
-    <string name="real_uploaded_at">Reached the server at %1$s; your contacts are being notified.</string>
+    <string name="real_uploaded_at">Reached the server at %1$s.</string>
     <string name="real_direct_title">If you have a cellular signal</string>
     <string name="real_call_emergency">Call %1$s</string>
     <string name="real_text_family">Text my contacts</string>
     <string name="real_call_family">Call %1$s</string>
     <string name="sms_template">AFTERLIGHT: %1$s sent an SOS at %2$s. %3$s If you cannot reach them, call %4$s. This is an automatic message.</string>
+    <string name="sms_template_automatic">AFTERLIGHT: SOS from %1$s\'s phone at %2$s (automatic: no response to \"Are you OK?\"). %3$s If you cannot reach them, call %4$s. This is an automatic message.</string>
     <string name="sms_position">Last known position: %1$s,%2$s (±%3$d m, %4$s, measured %5$s).</string>
     <string name="sms_no_position">No known position.</string>
     <string name="setup_family_sms_position">If you send an SOS, the text to these contacts includes your last known position, its accuracy and when it was measured.</string>
@@ -187,7 +188,7 @@
     <string name="setup_add_family">Add contact</string>
     <string name="setup_sightings_consent">When I carry someone\'s SOS, add my approximate area (about 1 km) for the rescuer</string>
     <string name="setup_server">Sync server (optional)</string>
-    <string name="setup_server_hint">When any phone carrying your SOS finds Internet, this server notifies your contacts. The server learns which registered user sent each SOS.</string>
+    <string name="setup_server_hint">When any phone carrying your SOS finds Internet, it uploads the SOS to this server. The server notifies registered contacts only if it has an SMS or push provider; the demo server only writes a log. The server learns which registered user sent each SOS.</string>
     <string name="setup_register">Register my contacts with the server</string>
     <string name="setup_register_status">Server answer: %1$s</string>
     <string name="setup_change_role">Change role</string>
@@ -197,7 +198,7 @@
     <!-- Triage -->
     <string name="triage_high">Follow up first</string>
     <string name="triage_medium">Follow up</string>
-    <string name="triage_low">Already confirmed</string>
+    <string name="triage_low">Receipt already confirmed</string>
     <!-- Watch -->
     <string name="watch_title">Watch monitoring</string>
     <string name="watch_hint">Reads heart rate from Health Connect (Wear OS, Samsung, Fitbit and others). An out-of-range reading asks \"Are you OK?\"; only no answer sends an SOS.</string>
@@ -206,7 +207,7 @@
     <string name="watch_grant">Allow reading heart rate and steps</string>
     <string name="watch_needs_relay">Watch monitoring runs while the relay is on.</string>
     <string name="watch_no_data">No recent heart-rate data. Missing data is never an alarm.</string>
-    <string name="watch_needs_notifications">Allow notifications to use watch monitoring. The app must be able to ask \"Are you OK?\" first. It never sends an automatic SOS for a question you could not see.</string>
+    <string name="watch_needs_notifications">Allow notifications to use watch monitoring. The app must be able to ask \"Are you OK?\" first. It never sends an automatic SOS while notifications are off.</string>
     <string name="watch_open_notification_settings">Open notification settings</string>
     <string name="watch_latest">Heart rate %1$d bpm, measured %2$d min ago (%3$s)</string>
     <string name="watch_debug_reading">Debug build: write a 42 bpm test reading to Health Connect</string>

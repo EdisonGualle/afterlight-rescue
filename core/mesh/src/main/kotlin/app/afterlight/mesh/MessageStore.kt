@@ -3,8 +3,8 @@ package app.afterlight.mesh
 import java.util.UUID
 
 /**
- * Persistence port of the mesh engine. The Android app implements it with Room; tests and the
- * on-device simulation use [InMemoryMessageStore].
+ * Persistence port of the mesh engine. The Android app implements it with plain SQLite
+ * (`SqliteMessageStore`); tests and the on-device simulation use [InMemoryMessageStore].
  *
  * "Seen" ids outlive deleted messages so a message is never accepted twice, and "cured" ids
  * record SOS messages already acknowledged by a trusted rescuer.

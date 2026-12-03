@@ -67,6 +67,7 @@ import app.afterlight.protocol.CheckinAnswer
 import app.afterlight.protocol.Evidence
 import app.afterlight.protocol.LocationFix
 import app.afterlight.protocol.LocationSource
+import app.afterlight.protocol.SosTrigger
 import app.afterlight.rescue.R
 import app.afterlight.rescue.data.AppSettings
 import app.afterlight.rescue.data.FamilyContact
@@ -295,7 +296,8 @@ private fun CitizenPanel(runtime: MeshRuntime, settings: AppSettings) {
     if (family.isNotEmpty()) {
         OutlinedButton(
             onClick = {
-                val text = LocalAlerts.smsText(context, settings.displayName, System.currentTimeMillis(), emergency, settings.lastKnownFix)
+                // The person is pressing this button, so the SMS is a request they sent.
+                val text = LocalAlerts.smsText(context, SosTrigger.MANUAL, settings.displayName, System.currentTimeMillis(), emergency, settings.lastKnownFix)
                 directResult = LocalAlerts.smsFamily(context, family, text)
             },
             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),

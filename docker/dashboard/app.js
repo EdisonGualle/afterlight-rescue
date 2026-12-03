@@ -59,13 +59,15 @@ async function refresh() {
     const body = $("rows");
     body.replaceChildren(...rows.map((row) => {
       const tr = document.createElement("tr");
-      if (!row.acknowledged) tr.className = "open";
+      // The server does not check who signed an ACK, so no row is shown as resolved:
+      // every row keeps the "open" mark and an ACK gets no "ok" colour.
+      tr.className = "open";
       tr.append(
         cell(ago(row.receivedAt)),
         cell(new Date(row.createdAt).toLocaleString()),
         cell(String(row.hops)),
         cell(String(row.sightings)),
-        cell(row.acknowledged ? "ACK received, signer not verified" : "Not yet", row.acknowledged ? "ok" : "todo"),
+        cell(row.acknowledged ? "ACK received, signer not verified" : "Not yet", row.acknowledged ? "" : "todo"),
         cell(contactsText(row), row.notification === "FAILED" ? "todo" : ""),
         cell(row.id.slice(0, 8), "mono"),
       );

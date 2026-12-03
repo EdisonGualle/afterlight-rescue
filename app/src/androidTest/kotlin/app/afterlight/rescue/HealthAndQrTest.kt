@@ -7,6 +7,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import app.afterlight.rescue.data.RescuerPairing
 import app.afterlight.rescue.health.HealthReader
 import app.afterlight.rescue.health.HealthStatus
+import app.afterlight.rescue.health.SIMULATED_SOURCE
 import app.afterlight.rescue.identity.DeviceIdentity
 import app.afterlight.rescue.ui.QrCodes
 import com.google.zxing.BinaryBitmap
@@ -50,7 +51,8 @@ class HealthAndQrTest {
         val samples = health.heartRateSince(at.minusSeconds(60))
         val sample = samples.firstOrNull { it.bpm == 42 && it.measuredAtMillis == at.toEpochMilli() }
         assertTrue("written sample not read back: $samples", sample != null)
-        assertEquals(context.packageName, sample!!.source)
+        // The test reading was written by this app, so it is shown and sent as simulated data.
+        assertEquals(SIMULATED_SOURCE, sample!!.source)
         assertTrue("arrival time is never before measurement", sample.ingestedAtMillis >= sample.measuredAtMillis)
     }
 

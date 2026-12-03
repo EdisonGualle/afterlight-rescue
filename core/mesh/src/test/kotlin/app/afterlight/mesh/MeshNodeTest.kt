@@ -1,6 +1,5 @@
 package app.afterlight.mesh
 
-import app.afterlight.protocol.EnvelopeValidator
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldContainExactly
@@ -201,11 +200,13 @@ class MeshNodeTest : FunSpec({
         result.isFailure shouldBe true
     }
 
-    test("an id never seen before is wanted, a seen id is not") {
-        val node = MeshNode("A", EnvelopeValidator(TinkVerifier))
+    test("an id never seen before is wanted; a seen id or an expired entry is not") {
+        val device = TestDevice("A", trustedRescuerKeys = emptyList())
+        val seen = device.sendSos(T0)
         val fresh = UUID.randomUUID()
-        node.missingFrom(listOf(InventoryEntry(fresh, T0 + MINUTE)), T0) shouldContainExactly listOf(fresh)
-        node.missingFrom(listOf(InventoryEntry(fresh, T0 - 1)), T0).shouldBeEmpty()
+        device.node.missingFrom(listOf(InventoryEntry(fresh, T0 + MINUTE)), T0) shouldContainExactly listOf(fresh)
+        device.node.missingFrom(listOf(InventoryEntry(seen, T0 + MINUTE)), T0).shouldBeEmpty()
+        device.node.missingFrom(listOf(InventoryEntry(fresh, T0 - 1)), T0).shouldBeEmpty()
     }
 })
 

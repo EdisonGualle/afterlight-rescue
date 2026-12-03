@@ -2,10 +2,12 @@ package app.afterlight.rescue.notify
 
 import app.afterlight.protocol.LocationFix
 import app.afterlight.protocol.LocationSource
+import app.afterlight.protocol.SosTrigger
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
 import io.kotest.matchers.string.shouldNotContain
+import io.kotest.matchers.string.shouldStartWith
 import io.kotest.property.Arb
 import io.kotest.property.arbitrary.int
 import io.kotest.property.checkAll
@@ -19,6 +21,7 @@ class FamilySmsTest : FunSpec({
     val strings = shippedStrings()
     val texts = FamilySmsTexts(
         message = strings.getValue("sms_template"),
+        automaticMessage = strings.getValue("sms_template_automatic"),
         position = strings.getValue("sms_position"),
         noPosition = strings.getValue("sms_no_position"),
         someone = strings.getValue("sms_someone"),
@@ -28,8 +31,18 @@ class FamilySmsTest : FunSpec({
     )
     // Quito, 25 m accuracy.
     val fix = LocationFix.of(-0.180653, -78.467838, 25, LocationSource.GNSS, 1_795_471_200_000L)
-    fun compose(name: String = "Ana", position: LocationFix? = fix) =
-        FamilySms.compose(texts, name, "10:42", "911", position) { "02/12/26 10:40" }
+    fun compose(name: String = "Ana", position: LocationFix? = fix, trigger: SosTrigger = SosTrigger.MANUAL) =
+        FamilySms.compose(texts, trigger, name, "10:42", "911", position) { "02/12/26 10:40" }
+
+    test("an automatic SOS says so: the person did not send it and did not answer \"Are you OK?\"") {
+        val text = compose(trigger = SosTrigger.AUTOMATIC_NO_RESPONSE)
+        text shouldBe "AFTERLIGHT: SOS from Ana's phone at 10:42 (automatic: no response to \"Are you OK?\"). " +
+            "Last known position: -0.18065,-78.46784 (±25 m, GPS, measured 02/12/26 10:40). " +
+            "If you cannot reach them, call 911. This is an automatic message."
+        text shouldNotContain "Ana sent"
+        // A manual SOS keeps the normal template.
+        compose(trigger = SosTrigger.MANUAL) shouldStartWith "AFTERLIGHT: Ana sent an SOS at 10:42. "
+    }
 
     test("a known position goes in the SMS with accuracy, source and measurement time") {
         compose() shouldBe "AFTERLIGHT: Ana sent an SOS at 10:42. " +

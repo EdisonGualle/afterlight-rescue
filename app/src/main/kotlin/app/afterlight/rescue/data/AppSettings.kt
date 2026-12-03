@@ -157,12 +157,14 @@ class AppSettings(context: Context) {
             val asked = prefs.getLong("wb_asked", -1).takeIf { it >= 0 }
             val answer = prefs.getString("wb_answer", null)?.let { runCatching { app.afterlight.lifesignal.Answer.valueOf(it) }.getOrNull() }
             val answeredAt = prefs.getLong("wb_answered_at", 0)
-            return app.afterlight.rescue.wellbeing.WellbeingMemory(asked, answer?.let { app.afterlight.lifesignal.UserAnswer(it, answeredAt) })
+            val handledUntil = prefs.getLong("wb_handled_until", -1).takeIf { it >= 0 }
+            return app.afterlight.rescue.wellbeing.WellbeingMemory(asked, answer?.let { app.afterlight.lifesignal.UserAnswer(it, answeredAt) }, handledUntil)
         }
         set(value) {
             val edit = prefs.edit()
             value.questionAskedAtMillis?.let { edit.putLong("wb_asked", it) } ?: edit.remove("wb_asked")
             value.answer?.let { edit.putString("wb_answer", it.answer.name).putLong("wb_answered_at", it.atMillis) } ?: edit.remove("wb_answer").remove("wb_answered_at")
+            value.handledUntilMillis?.let { edit.putLong("wb_handled_until", it) } ?: edit.remove("wb_handled_until")
             edit.apply()
         }
 

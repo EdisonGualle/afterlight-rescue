@@ -46,6 +46,7 @@ import app.afterlight.rescue.notify.LocalAlerts
 import app.afterlight.rescue.notify.WellbeingNotifier
 import app.afterlight.rescue.sensors.LocationClues
 import app.afterlight.rescue.sensors.ShakeMonitor
+import app.afterlight.rescue.wellbeing.ActiveSos
 import app.afterlight.rescue.wellbeing.WellbeingController
 import app.afterlight.rescue.wellbeing.WellbeingEffect
 import com.google.android.gms.nearby.Nearby
@@ -362,10 +363,15 @@ class MeshRuntime(
         val status = health.status()
         val permitted = status == HealthStatus.AVAILABLE && health.hasReadPermissions()
         latestSamples = if (permitted) health.heartRateSince(Instant.ofEpochMilli(now - SAMPLE_WINDOW_MILLIS)) else emptyList()
-        val sosActive = ownSosActive()
+        val sos = activeOwnSos()
+        val stored = settings.wellbeingMemory
+        // Steps are evidence only and matter only after an incident. They are read from the
+        // incident on, so activity after an incident older than the heart-rate window still counts.
+        val incident = wellbeing.incidentAt(stored, sos)
+        val steps = if (permitted && incident != null) health.stepsSince(Instant.ofEpochMilli(maxOf(incident, now - MAX_STEPS_LOOKBACK_MILLIS))) else emptyList()
         val canAsk = WellbeingNotifier.canAsk(appContext)
         if (canAsk) warnedCannotAsk = false
-        val step = wellbeing.evaluate(settings.wellbeingMemory, latestSamples, sosActive, canAsk, now)
+        val step = wellbeing.evaluate(stored, latestSamples, steps, sos, canAsk, now)
         settings.wellbeingMemory = step.memory
         when (val effect = step.effect) {
             WellbeingEffect.CannotAsk -> {
@@ -445,6 +451,7 @@ class MeshRuntime(
             EscalationStep.SEND_SMS -> {
                 val text = LocalAlerts.smsText(
                     appContext,
+                    context.trigger,
                     settings.displayName,
                     settings.ownSosCreatedAt ?: now,
                     LocalAlerts.emergencyNumber(appContext, settings),
@@ -511,6 +518,9 @@ class MeshRuntime(
     private fun createSos(trigger: SosTrigger, extraEvidence: List<Evidence>) {
         try {
             val now = System.currentTimeMillis()
+            // The relay tick purges expired messages, but it does not run while the relay is off:
+            // without this, an expired SOS would still count as active and block a new one.
+            node.purgeExpired(now)
             if (ownSosActive()) {
                 log("SOS already active")
                 return
@@ -544,12 +554,17 @@ class MeshRuntime(
         }
     }
 
-    /** True while this person's latest SOS is stored, unexpired and not yet confirmed by a rescuer. */
-    private fun ownSosActive(): Boolean {
-        val id = settings.ownSosId ?: return false
-        val record = node.deliveryOf(id) ?: return false
-        return record.state != DeliveryState.EXPIRED && !record.reached(DeliveryState.RECEIVED_BY_RESCUER) && store.get(id) != null
+    /** This person's latest SOS while it is stored, unexpired and not yet confirmed by a rescuer. */
+    private fun activeOwnSos(): ActiveSos? {
+        val id = settings.ownSosId ?: return null
+        val record = node.deliveryOf(id) ?: return null
+        if (record.state == DeliveryState.EXPIRED || record.reached(DeliveryState.RECEIVED_BY_RESCUER)) return null
+        val stored = store.get(id) ?: return null
+        // The trigger is kept in settings because this phone may not be able to open its own SOS.
+        return ActiveSos(stored.header.createdAtMillis, settings.ownSosTrigger ?: SosTrigger.MANUAL)
     }
+
+    private fun ownSosActive(): Boolean = activeOwnSos() != null
 
     // --- Mesh plumbing -----------------------------------------------------------------
 
@@ -874,6 +889,9 @@ class MeshRuntime(
         private const val MAX_EVENTS = 100
         private const val SHAKING_WINDOW_MILLIS = 60 * 60_000L
         private const val SAMPLE_WINDOW_MILLIS = 30 * 60_000L
+
+        /** Steps are read from the incident on, but never further back than an SOS lives. */
+        private const val MAX_STEPS_LOOKBACK_MILLIS = EnvelopeFactory.DEFAULT_SOS_TTL_MILLIS
         private val NOT_OPENABLE = Any()
     }
 }

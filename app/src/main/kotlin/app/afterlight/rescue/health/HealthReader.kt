@@ -49,15 +49,20 @@ class HealthReader(private val context: Context) {
         val client = client() ?: return emptyList()
         client.readRecords(ReadRecordsRequest(HeartRateRecord::class, TimeRangeFilter.after(since))).records.flatMap { record ->
             val arrived = record.metadata.lastModifiedTime.toEpochMilli()
-            val source = record.metadata.dataOrigin.packageName
+            val source = sourceLabel(record.metadata.dataOrigin.packageName, context.packageName)
             record.samples.map { HeartRateSample(it.beatsPerMinute.toInt(), it.time.toEpochMilli(), arrived, source) }
         }
     }.getOrDefault(emptyList())
 
+    /**
+     * Step records from [since] on, newest first: one read returns at most one page (1,000 records),
+     * so the latest activity is never cut off after a long incident. Empty when unavailable, not
+     * permitted or failing.
+     */
     suspend fun stepsSince(since: Instant): List<StepsSample> = runCatching {
         val client = client() ?: return emptyList()
-        client.readRecords(ReadRecordsRequest(StepsRecord::class, TimeRangeFilter.after(since))).records.map {
-            StepsSample(it.count.toInt(), it.startTime.toEpochMilli(), it.endTime.toEpochMilli(), it.metadata.lastModifiedTime.toEpochMilli(), it.metadata.dataOrigin.packageName)
+        client.readRecords(ReadRecordsRequest(StepsRecord::class, TimeRangeFilter.after(since), ascendingOrder = false)).records.map {
+            StepsSample(it.count.toInt(), it.startTime.toEpochMilli(), it.endTime.toEpochMilli(), it.metadata.lastModifiedTime.toEpochMilli(), sourceLabel(it.metadata.dataOrigin.packageName, context.packageName))
         }
     }.getOrDefault(emptyList())
 
@@ -91,3 +96,13 @@ class HealthReader(private val context: Context) {
         const val WRITE_HEART_RATE = "android.permission.health.WRITE_HEART_RATE"
     }
 }
+
+/** Shown, and sent as SOS evidence, instead of this app's package name (clinical-safety: demo data is labelled). */
+const val SIMULATED_SOURCE = "SIMULATED test reading"
+
+/**
+ * The source of a Health Connect sample: the app that wrote it. Only debug builds of this app write
+ * samples ([HealthReader.writeTestHeartRate]), so a sample from this app is always a test reading.
+ */
+fun sourceLabel(originPackage: String, ownPackage: String): String =
+    if (originPackage == ownPackage) SIMULATED_SOURCE else originPackage
