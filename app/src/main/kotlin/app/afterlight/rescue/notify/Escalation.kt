@@ -1,6 +1,8 @@
 package app.afterlight.rescue.notify
 
+import app.afterlight.protocol.Evidence
 import app.afterlight.protocol.SosTrigger
+import app.afterlight.rescue.health.SIMULATED_SOURCE
 
 /** What the escalation should do now for the active SOS. Pure, so it is unit-tested on the JVM. */
 enum class EscalationStep { NONE, SEND_SMS, PLACE_CALL }
@@ -20,6 +22,8 @@ data class EscalationContext(
     val canSendSms: Boolean,
     val canCall: Boolean,
     val nowMillis: Long,
+    /** The SOS is automatic and came only from this app's simulated test reading ([EscalationPlanner.testReadingOnly]). */
+    val testReadingOnly: Boolean = false,
 )
 
 /**
@@ -30,12 +34,14 @@ data class EscalationContext(
  *   answer, so someone should hear the room. A manual SOS does not call, because the person may
  *   need to stay silent.
  * - Never an emergency number: Android forbids it and a human places that call.
+ * - Nothing for an automatic SOS that only the simulated test reading caused. It still travels the
+ *   mesh with that reading labelled as simulated, but no real person is texted or called.
  */
 object EscalationPlanner {
     const val SMS_RETRY_MILLIS = 60_000L
 
     fun next(state: EscalationState, context: EscalationContext): EscalationStep = when {
-        !context.sosActive || context.familyContacts == 0 -> EscalationStep.NONE
+        !context.sosActive || context.familyContacts == 0 || context.testReadingOnly -> EscalationStep.NONE
         !state.smsSent -> when {
             !context.canSendSms -> EscalationStep.NONE
             context.nowMillis - state.lastSmsAttemptMillis < SMS_RETRY_MILLIS -> EscalationStep.NONE
@@ -43,6 +49,17 @@ object EscalationPlanner {
         }
         context.trigger == SosTrigger.AUTOMATIC_NO_RESPONSE && !state.callPlaced && context.canCall -> EscalationStep.PLACE_CALL
         else -> EscalationStep.NONE
+    }
+
+    /**
+     * True for an automatic SOS whose heart-rate evidence all comes from this app's own test
+     * reading ([SIMULATED_SOURCE]). False for a manual SOS, without heart-rate evidence, or when
+     * any reading comes from another source.
+     */
+    fun testReadingOnly(trigger: SosTrigger, evidence: List<Evidence>): Boolean {
+        if (trigger != SosTrigger.AUTOMATIC_NO_RESPONSE) return false
+        val heartRate = evidence.filterIsInstance<Evidence.HeartRate>()
+        return heartRate.isNotEmpty() && heartRate.all { it.source == SIMULATED_SOURCE }
     }
 }
 

@@ -456,6 +456,7 @@ class MeshRuntime(
             canSendSms = LocalAlerts.canSendSms(appContext),
             canCall = LocalAlerts.canCall(appContext),
             nowMillis = now,
+            testReadingOnly = settings.ownSosTestReadingOnly,
         )
         when (EscalationPlanner.next(state, context)) {
             EscalationStep.SEND_SMS -> {
@@ -556,9 +557,11 @@ class MeshRuntime(
             val id = UUID.randomUUID()
             val sealed = PayloadSealer.seal(PayloadCodec.encode(payload), recipients, id)
             node.originate(factory.sos(primaryKeyId, sealed, now, id = id), now)
-            settings.rememberOwnSos(id, trigger, now)
+            val testReadingOnly = EscalationPlanner.testReadingOnly(trigger, evidence)
+            settings.rememberOwnSos(id, trigger, now, testReadingOnly)
             settings.escalation = EscalationState(id.toString())
             log("SOS saved ($trigger), sealed for ${recipients.size} recipients")
+            if (testReadingOnly) log("automatic SOS from the simulated test reading only: contacts are not texted or called")
             pushInventory(now)
             uploadPending(force = true)
             escalationTick(now)

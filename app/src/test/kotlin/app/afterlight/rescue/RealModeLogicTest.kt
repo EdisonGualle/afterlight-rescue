@@ -471,8 +471,8 @@ class RealModeLogicTest : FunSpec({
         }
     }
 
-    fun ctx(trigger: SosTrigger = SosTrigger.MANUAL, sms: Boolean = true, call: Boolean = true, family: Int = 1, active: Boolean = true, now: Long = NOW) =
-        EscalationContext(active, trigger, family, sms, call, now)
+    fun ctx(trigger: SosTrigger = SosTrigger.MANUAL, sms: Boolean = true, call: Boolean = true, family: Int = 1, active: Boolean = true, now: Long = NOW, testReadingOnly: Boolean = false) =
+        EscalationContext(active, trigger, family, sms, call, now, testReadingOnly)
 
     test("escalation: SMS first, retried after a minute until the network confirms it") {
         val fresh = EscalationState("s")
@@ -495,6 +495,45 @@ class RealModeLogicTest : FunSpec({
         EscalationPlanner.next(EscalationState("s"), ctx(sms = false)) shouldBe EscalationStep.NONE
         EscalationPlanner.next(EscalationState("s"), ctx(active = false)) shouldBe EscalationStep.NONE
         EscalationPlanner.next(EscalationState("s", smsSent = true), ctx(trigger = SosTrigger.AUTOMATIC_NO_RESPONSE, call = false)) shouldBe EscalationStep.NONE
+    }
+
+    // --- The app's own simulated test reading ---
+
+    val simulatedReading = Evidence.HeartRate(42, NOW, SIMULATED_SOURCE)
+    val watchReading = Evidence.HeartRate(40, NOW - MIN, "com.google.android.apps.fitness")
+
+    test("escalation: an automatic SOS from the simulated test reading only neither texts nor calls") {
+        val testOnly = ctx(trigger = SosTrigger.AUTOMATIC_NO_RESPONSE, testReadingOnly = true)
+        EscalationPlanner.next(EscalationState("s"), testOnly) shouldBe EscalationStep.NONE
+        EscalationPlanner.next(EscalationState("s", lastSmsAttemptMillis = NOW - 2 * EscalationPlanner.SMS_RETRY_MILLIS), testOnly) shouldBe EscalationStep.NONE
+        // No call either, even with an SMS already marked as sent.
+        EscalationPlanner.next(EscalationState("s", smsSent = true), testOnly) shouldBe EscalationStep.NONE
+    }
+
+    test("test reading only: true when every heart-rate reading is simulated; false when mixed, without heart rate, or manual") {
+        val shaking = Evidence.Shaking(NOW, 2_500)
+        EscalationPlanner.testReadingOnly(SosTrigger.AUTOMATIC_NO_RESPONSE, listOf(simulatedReading)) shouldBe true
+        EscalationPlanner.testReadingOnly(SosTrigger.AUTOMATIC_NO_RESPONSE, listOf(simulatedReading, shaking)) shouldBe true
+        EscalationPlanner.testReadingOnly(SosTrigger.AUTOMATIC_NO_RESPONSE, listOf(simulatedReading, watchReading)) shouldBe false
+        EscalationPlanner.testReadingOnly(SosTrigger.AUTOMATIC_NO_RESPONSE, listOf(watchReading)) shouldBe false
+        EscalationPlanner.testReadingOnly(SosTrigger.AUTOMATIC_NO_RESPONSE, emptyList()) shouldBe false
+        EscalationPlanner.testReadingOnly(SosTrigger.AUTOMATIC_NO_RESPONSE, listOf(shaking)) shouldBe false
+        EscalationPlanner.testReadingOnly(SosTrigger.MANUAL, listOf(simulatedReading)) shouldBe false
+
+        // The evidence the wellbeing loop really sends when nobody answers after the test reading.
+        val reading = HeartRateSample(42, NOW, NOW, sourceLabel("app.afterlight.rescue", "app.afterlight.rescue"))
+        val asked = controller.evaluate(WellbeingMemory(), listOf(reading), emptyList(), null, true, NOW).memory
+        val sos = controller.evaluate(asked, listOf(reading), emptyList(), null, true, NOW + 2 * MIN).effect.shouldBeInstanceOf<WellbeingEffect.CreateSos>()
+        EscalationPlanner.testReadingOnly(sos.trigger, sos.evidence) shouldBe true
+    }
+
+    test("escalation: a real or mixed reading still texts and calls, and a manual SOS still texts") {
+        fun from(trigger: SosTrigger, evidence: List<Evidence>) = ctx(trigger = trigger, testReadingOnly = EscalationPlanner.testReadingOnly(trigger, evidence))
+        for (evidence in listOf(listOf(watchReading), listOf(simulatedReading, watchReading))) {
+            EscalationPlanner.next(EscalationState("s"), from(SosTrigger.AUTOMATIC_NO_RESPONSE, evidence)) shouldBe EscalationStep.SEND_SMS
+            EscalationPlanner.next(EscalationState("s", smsSent = true), from(SosTrigger.AUTOMATIC_NO_RESPONSE, evidence)) shouldBe EscalationStep.PLACE_CALL
+        }
+        EscalationPlanner.next(EscalationState("s"), from(SosTrigger.MANUAL, listOf(simulatedReading))) shouldBe EscalationStep.SEND_SMS
     }
 
     test("emergency numbers: known countries, case-insensitive, 112 otherwise") {

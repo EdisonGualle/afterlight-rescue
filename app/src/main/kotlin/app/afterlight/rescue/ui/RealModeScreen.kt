@@ -277,6 +277,7 @@ private fun CitizenPanel(runtime: MeshRuntime, settings: AppSettings) {
         state.escalation?.takeIf { it.sosId == state.ownSosId?.toString() }?.let { esc ->
             Text(
                 when {
+                    settings.ownSosTestReadingOnly -> stringResource(R.string.esc_test_reading)
                     settings.family.isEmpty() -> stringResource(R.string.esc_no_contacts)
                     !LocalAlerts.canSendSms(context) -> stringResource(R.string.esc_no_permission)
                     esc.smsSent -> stringResource(R.string.esc_sms_sent) + if (esc.callPlaced) " " + stringResource(R.string.esc_call_placed) else ""

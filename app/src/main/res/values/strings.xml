@@ -222,6 +222,7 @@
     <string name="esc_sms_retrying">No signal for the SMS yet; retrying every minute.</string>
     <string name="esc_sms_sent">Your contacts were texted (confirmed by the network).</string>
     <string name="esc_call_placed">The first contact was called on speaker.</string>
+    <string name="esc_test_reading">Your contacts were not texted or called, because this automatic SOS came only from the simulated test reading.</string>
     <!-- People and check-ins -->
     <string name="people_title">My people</string>
     <string name="people_hint">Pair with family by exchanging codes. Their SOS reaches you over the mesh, yours reaches them, and you can ask each other \"Are you OK?\" without Internet.</string>

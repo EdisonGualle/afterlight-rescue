@@ -213,8 +213,13 @@ class AppSettings(context: Context) {
     val ownSosCreatedAt: Long?
         get() = prefs.getLong("own_sos_at", -1).takeIf { it >= 0 }
 
-    fun rememberOwnSos(id: java.util.UUID, trigger: app.afterlight.protocol.SosTrigger, atMillis: Long) {
-        prefs.edit().putString("own_sos_id", id.toString()).putString("own_sos_trigger", trigger.name).putLong("own_sos_at", atMillis).commit()
+    /** The latest SOS is automatic and came only from the simulated test reading, so nobody is texted or called. False for older values. */
+    val ownSosTestReadingOnly: Boolean
+        get() = prefs.getBoolean("own_sos_test_reading", false)
+
+    fun rememberOwnSos(id: java.util.UUID, trigger: app.afterlight.protocol.SosTrigger, atMillis: Long, testReadingOnly: Boolean) {
+        prefs.edit().putString("own_sos_id", id.toString()).putString("own_sos_trigger", trigger.name).putLong("own_sos_at", atMillis)
+            .putBoolean("own_sos_test_reading", testReadingOnly).commit()
     }
 
     fun erase() = prefs.edit().clear().apply()
