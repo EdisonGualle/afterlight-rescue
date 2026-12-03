@@ -2,13 +2,13 @@
   "version": "v1",
   "hooks": [
     {
-      "name": "JVM tests when mesh, protocol or LifeSignal code changes",
-      "description": "Runs the fast pure-Kotlin unit tests whenever the core logic is saved.",
+      "name": "JVM tests when core logic changes",
+      "description": "Runs the fast pure-Kotlin unit and property tests of the four core modules whenever their code is saved.",
       "trigger": "PostFileSave",
-      "matcher": "(core[/\\\\](protocol|mesh|domain)|feature[/\\\\]lifesignal)[/\\\\].*\\.kt$",
+      "matcher": "core[/\\\\](protocol|mesh|crypto|lifesignal)[/\\\\].*\\.kt$",
       "action": {
         "type": "command",
-        "command": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/run-jvm-tests.ps1 :core:protocol:test :core:mesh:test"
+        "command": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/run-jvm-tests.ps1 :core:protocol:test :core:mesh:test :core:crypto:test :core:lifesignal:test"
       },
       "timeout": 300
     }
