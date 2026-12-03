@@ -1,0 +1,91 @@
+> **Written after the code (retro-spec), 2026-12-02.** `requirements.md` was written first, on 2026-11-23. The code was then built in chat-driven sessions and team commits, not by executing this task list. This document was reconstructed from the code and tests to record the as-built design, map it to the requirements and list the remaining work as open tasks.
+
+# Implementation Plan
+
+- [x] 1. Signed envelope format and stateless validation
+  - `HeaderCodec`, `EnvelopeCodec`, `SignedBytes` and `EnvelopeValidator`; `hopCount` outside the signed bytes; size, TTL, clock-skew and hop limits.
+  - _Requirements: R4.1, R4.4, R6.2_
+  - _Evidence: core/protocol/src/test/kotlin/app/afterlight/protocol/EnvelopeValidatorTest.kt, HeaderCodecTest.kt, EnvelopeCodecTest.kt_
+- [x] 2. HPKE payload sealing for one to four recipients
+  - `PayloadSealer.seal` and `openOrNull`, with the message id bound as HPKE info; `RecipientKeys.keyId`.
+  - _Requirements: R3.1, R3.2_
+  - _Evidence: core/crypto/src/test/kotlin/app/afterlight/crypto/PayloadSealerTest.kt_
+- [x] 3. Mesh checks before store and forward, and trusted ACKs
+  - `MeshNode.receive` validates first; only an ACK signed by a trusted key cures an SOS or adds `RECEIVED_BY_RESCUER`.
+  - _Requirements: R4.2, R4.3_
+  - _Evidence: core/mesh/src/test/kotlin/app/afterlight/mesh/MeshNodeTest.kt, MeshSessionTest.kt, CheckinAndHopsTest.kt; app/src/androidTest/kotlin/app/afterlight/rescue/DataLayerTest.kt_
+- [x] 4. Mesh abuse limits
+  - Per-origin and per-peer limits, storage cap with eviction, and no priority bypass (`MeshLimits`).
+  - _Requirements: R6.1, R6.2, R6.3_
+  - _Evidence: core/mesh/src/test/kotlin/app/afterlight/mesh/MeshNodeTest.kt, SightingAndLimitsTest.kt_
+- [x] 5. Device keys and backups
+  - `DeviceIdentity` creates Ed25519 and X25519 keys at first launch, wraps them with a Keystore AES-256-GCM key and recreates them if unreadable; backups and device transfer are off in the manifest.
+  - _Requirements: R1.1, R1.2, R1.3_
+  - _Evidence: app/src/androidTest/kotlin/app/afterlight/rescue/DataLayerTest.kt (keys, emulator); backup exclusion is code only, no automated test_
+- [x] 6. Pairing code, QR and fingerprint
+  - `RescuerPairing.code`, `parseOrNull` and `fingerprint`; `QrCodes.bitmap` and `scan`; "Save rescuer" in Setup; add and remove family pairings.
+  - _Requirements: R2.1, R2.2, R2.3_
+  - _Evidence: app/src/androidTest/kotlin/app/afterlight/rescue/HealthAndQrTest.kt, DataLayerTest.kt, AppFlowTest.kt (emulator)_
+- [x] 7. App wiring: seal every SOS and trust only the paired rescuer
+  - `MeshRuntime.createSos` seals before `MeshNode.originate`; `buildNode` trusts `settings.rescuer.signingKey`; `reloadTrust` runs after pairing changes.
+  - _Requirements: R3.1, R4.3_
+  - _Evidence: code only, no automated test_
+- [x] 8. Pseudonyms
+  - `DeviceIdentity.currentPseudonym` (8 random bytes per hour) as `originPseudonym`; a random `AL-` advertised name at each relay start.
+  - _Requirements: R5.1_
+  - _Evidence: code only, no automated test_
+- [x] 9. No personal data in logs
+  - No Android logging in the app; the backend logs counts and ids; `RejectedRequestAdvice` keeps rejected values out of logs and bodies; redacted `toString` methods.
+  - _Requirements: R5.2, R8.2_
+  - _Evidence: backend/src/test/kotlin/app/afterlight/backend/web/RejectedRequestTest.kt, RejectedRequestAdviceTest.kt; scripts/check-guardrails.ps1_
+- [x] 10. Server: shared validation, registration, encrypted contacts, notification rules
+  - `SyncService` with the `:core:protocol` validator; signed challenge (`ChallengeService`, `RegistrationMessage`); `ContactCipher`; `NotificationService` filter and daily limit with the log-only dispatcher.
+  - _Requirements: R4.2, R8.1, R8.2, R8.3, R8.4_
+  - _Evidence: backend/src/test/kotlin/app/afterlight/backend/users/RegistrationAndNotificationTest.kt, UsersIntegrationTest.kt; backend/src/test/kotlin/app/afterlight/backend/sync/SyncServiceTest.kt; backend/src/test/kotlin/app/afterlight/backend/notify/NotificationDispatcherTest.kt_
+- [x] 11. User-facing statements
+  - `setup_server_hint` says the server learns which registered user sent each SOS; `README.md` says experimental prototype, not certified.
+  - _Requirements: R7.3, R8.5_
+  - _Evidence: code only, no automated test_
+- [ ] 12. Let the user remove the paired rescuer
+  - Add a Remove action in `SetupPanel` that sets `AppSettings.rescuer` to null and calls `MeshRuntime.reloadTrust()`; cover it in `AppFlowTest`.
+  - _Requirements: R2.3_
+- [ ] 13. Resolve the SOS reply key
+  - Decide whether ACKs need encrypted content. If yes, add a reply key to `SosPayload` and seal ACK payloads to it; if no, record the signed empty ACK as a change to R3.3.
+  - _Requirements: R3.3_
+- [ ] 14. Check ACK signers on the server
+  - Configure trusted rescuer signing keys in the backend; count an ACK in `DashboardQueries` only when its signer is one of them.
+  - _Requirements: R4.3_
+- [ ] 15. Add abuse limits to the server API (QA RISK B11, F1, F2)
+  - Rate limits per IP and per signing key on `/api/v1/sync/messages` and `/api/v1/users/challenge`, a request body cap and a per-key storage cap.
+  - _Requirements: R6.1, R6.2_
+- [ ] 16. Serve the backend only through TLS (QA RISK D5)
+  - Put a TLS proxy in front as the single entry point and stop publishing the plain HTTP backend port, so registration never sends contacts in clear.
+  - _Requirements: R3.2_
+- [ ] 17. Ask for consent before the relay role starts
+  - Before the first `RelayService.start`, explain that the phone stores others' encrypted messages and uses battery; decide how the SOS button behaves before consent.
+  - _Requirements: R5.3_
+- [ ] 18. Permissions
+  - [ ] 18.1 Stop requesting `READ_STEPS`, or read steps where the lifesignal spec needs them; `HealthReader.stepsSince` has no caller.
+    - _Requirements: R5.4_
+  - [ ] 18.2 Instrumented test on Android 13+ with location, notifications, SMS and calls denied: the SOS is still saved.
+    - _Requirements: R5.4_
+- [ ] 19. Pseudonym rotation
+  - [ ] 19.1 Instrumented test for `DeviceIdentity.currentPseudonym`: the same value inside an hour slot, a new one in the next.
+    - _Requirements: R5.1_
+  - [ ] 19.2 Change the advertised name while the relay runs, not only in `MeshRuntime.start`.
+    - _Requirements: R5.1_
+- [ ] 20. Write `docs/limitations.md` in English
+  - What relays see (every header field including `senderSigningKey`, payload size, `hopCount`, timing); identity keys do not rotate; the per-peer limit uses names the peer chooses.
+  - _Requirements: R7.1, R7.2, R5.1_
+- [ ] 21. Server notifications that reach people
+  - [ ] 21.1 Add an SMS or push `NotificationDispatcher` bean (needs a provider account) and keep the daily limit.
+    - _Requirements: R8.3, R8.4_
+  - [ ] 21.2 Until then, reword `setup_server_hint`, which says the server notifies contacts.
+    - _Requirements: R8.3, R8.5_
+- [ ] 22. Verify on real phones; record device models, dates and results (transport results go in `docs/battery-test-matrix.md`)
+  - [ ] 22.1 QR pairing between two phones in airplane mode: note whether the Google code scanner opens without Internet, and compare fingerprints.
+    - _Requirements: R2.1, R2.2_
+  - [ ] 22.2 A to B to C over Nearby with no Internet: C opens the SOS, and A shows `RECEIVED_BY_RESCUER` after C's ACK returns through B.
+    - _Requirements: R4.2, R4.3_
+  - [ ] 22.3 Check the endpoint names a second phone discovers: random `AL-` names, no device or person name.
+    - _Requirements: R5.1_

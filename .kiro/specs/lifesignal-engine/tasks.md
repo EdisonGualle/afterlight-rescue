@@ -1,0 +1,92 @@
+# Implementation Plan
+
+> **Written after the code (retro-spec), 2026-12-02.** `requirements.md` was written first, on 2026-11-23. The code was then built in chat-driven sessions and team commits, not by executing this task list. This document was reconstructed from the code and tests to record the as-built design, map it to the requirements and list the remaining work as open tasks.
+
+- [x] 1. Pure wellbeing engine `LifeSignalEngine.evaluate` in `core/lifesignal`
+  - Engine side only: answers, ask, countdown and automatic SOS, activity, late-sync, shaking and no-data findings with their ages, and settings bounds.
+  - _Requirements: R1.1, R1.2, R1.3, R2.1, R2.2, R2.3, R2.4, R3.1, R3.2, R5.1, R5.2, R6.1, R6.2, R6.3, R6.4, R6.5, R6.6, R7.2_
+  - _Evidence: core/lifesignal/src/test/kotlin/app/afterlight/lifesignal/LifeSignalEngineTest.kt_
+- [x] 2. Rule-based rescuer summary `RescuerTriage`, with no AI summary
+  - Ranks the rescuer inbox and lists each clue with its source and age, then a disclaimer; `InboxCard` shows it.
+  - _Requirements: R5.1, R5.3, R7.2_
+  - _Evidence: core/lifesignal/src/test/kotlin/app/afterlight/lifesignal/RescuerTriageTest.kt_
+- [x] 3. Real-mode watch loop in `WellbeingController` and `MeshRuntime.wellbeingTick`
+  - 15 s tick while the relay runs, countdown deadline, `WellbeingMemory` kept in `AppSettings`, the reading attached to the SOS.
+  - _Requirements: R6.1, R6.2, R6.3, R6.4, R6.5_
+  - _Evidence: app/src/test/kotlin/app/afterlight/rescue/RealModeLogicTest.kt (`WellbeingController`); tick, deadline and persistence in `MeshRuntime`: code only, no automated test_
+- [x] 4. No question and no automatic SOS when notifications are off (`WellbeingEffect.CannotAsk`)
+  - QA fix of 2026-12-02. The loop also forgets an open question, and `WatchPanel` does not switch on without notifications.
+  - _Requirements: R6.4_
+  - _Evidence: app/src/test/kotlin/app/afterlight/rescue/RealModeLogicTest.kt (`property: with notifications off nothing ever creates an SOS or shows a question`)_
+- [x] 5. Health Connect heart-rate reader (`HealthReader`)
+  - Keeps measurement time, arrival time and data origin; returns nothing when unavailable or not permitted; debug-only test reading.
+  - _Requirements: R4.2, R6.1_
+  - _Evidence: app/src/androidTest/kotlin/app/afterlight/rescue/HealthAndQrTest.kt (emulator, debug build); unavailable or denied path: code only, no automated test_
+- [x] 6. "Are you OK?" in the `WatchPanel`
+  - Latest reading with its age and source, the question, the countdown, "I'm OK" and "I need help".
+  - _Requirements: R6.1, R6.2, R6.3_
+  - _Evidence: app/src/androidTest/kotlin/app/afterlight/rescue/AppFlowTest.kt (`watchPathAsksFirstAndNeedHelpCreatesTheSos`, emulator); the "I'm OK" button: code only, no automated test_
+- [x] 7. "Are you OK?" notification with answer buttons
+  - `WellbeingNotifier.showQuestion` on a high-importance channel with vibration; `WellbeingAnswerReceiver` passes the answer on.
+  - _Requirements: R6.1, R6.2, R6.3_
+  - _Evidence: code only, no automated test_
+- [x] 8. Family check-ins over the mesh
+  - Request and answer sealed to the asker; "I need help" also creates an SOS; `IncomingCheckins` and `PeoplePanel` show them.
+  - _Requirements: R1.1, R1.2, R1.3, R1.4_
+  - _Evidence: core/mesh/src/test/kotlin/app/afterlight/mesh/CheckinAndHopsTest.kt and core/protocol/src/test/kotlin/app/afterlight/protocol/PayloadCodecTest.kt; UI and SOS creation: code only, no automated test_
+- [x] 9. Strong-shaking context (`ShakeMonitor`)
+  - At least 1,800 milli-g for 2 s; `MeshRuntime.createSos` attaches it as `Evidence.Shaking`.
+  - _Requirements: R7.1, R7.2_
+  - _Evidence: code only, no automated test_
+- [x] 10. Watch path in the one-phone simulation
+  - `MeshSimulation` sends a reading labelled "Watch (simulated)" through the real engine, on a screen marked SIMULATION.
+  - _Requirements: R4.3, R6.1, R6.2, R6.3, R6.4_
+  - _Evidence: app/src/test/kotlin/app/afterlight/rescue/simulation/MeshSimulationTest.kt_
+- [ ] 11. Feed steps and the incident time to the engine in real mode
+  - Call `HealthReader.stepsSince`; pass the samples and the SOS or question time through `WellbeingController.evaluate`; add a JVM test.
+  - _Requirements: R2.1, R2.3, R4.1_
+- [ ] 12. Show the engine findings in the `WatchPanel`
+  - "activity detected; wellbeing still unconfirmed", "late sync" and "no data since <time>", each with its source and time.
+  - _Requirements: R2.1, R2.2, R2.4, R3.1, R6.5_
+- [ ] 13. Report missing step data as information only
+  - Findings for "no data since <time>" and for no steps in 60 minutes; example tests and a property that neither creates an SOS.
+  - _Requirements: R3.1, R3.2_
+- [ ] 14. Make "Later" work as R1.3 says
+  - [ ] 14.1 Add "Later" to the `WatchPanel` and the notification; test `POSTPONED` and the new question in `RealModeLogicTest`
+    - _Requirements: R1.3_
+  - [ ] 14.2 Show a family check-in answered "Later" again after a delay instead of closing it
+    - _Requirements: R1.3_
+- [ ] 15. Handle a check-in that gets no answer
+  - [ ] 15.1 Keep "no answer since <time>: wellbeing unconfirmed" after the 6 h TTL instead of "Not asked yet."
+    - _Requirements: R1.4_
+  - [ ] 15.2 Offer a proportionate reminder to an authorised contact
+    - _Requirements: R1.4_
+- [ ] 16. Let the user set the heart-rate thresholds and the countdown
+  - Persist them in `AppSettings` within the bounds `WellbeingSettings` enforces; use them in `MeshRuntime` and `WatchPanel`.
+  - _Requirements: R6.1, R6.6_
+- [ ] 17. Label the debug test reading as simulated
+  - Today its source is the app's package name, in the `WatchPanel` and in the SOS evidence.
+  - _Requirements: R4.3_
+- [ ] 18. Close an open question when the reading returns to range
+  - Then the next out-of-range reading asks again with a full countdown instead of sending the automatic SOS at once; add example tests.
+  - _Requirements: R6.1, R6.4_
+- [ ] 19. Cover the rest of the candidate correctness properties
+  - Ingestion shifts leave `ACTIVITY_AFTER_INCIDENT` findings unchanged; `SendSos(MANUAL)` appears only after "I need help".
+  - _Requirements: R2.3, R3.2_
+- [ ] 20. Add tests for the code-only paths
+  - [ ] 20.1 Notification answers through `WellbeingAnswerReceiver`
+    - _Requirements: R6.2, R6.3_
+  - [ ] 20.2 Health Connect unavailable or permission denied
+    - _Requirements: R4.2_
+  - [ ] 20.3 A check-in answered "I need help" creates a manual SOS (`MeshRuntime.answerCheckin`)
+    - _Requirements: R1.2_
+- [ ] 21. Run `:core:lifesignal:test` from the on-save hook
+  - Add `core/lifesignal` to the matcher and the Gradle tasks of `.kiro/hooks/jvm-tests-on-core-change.json`.
+  - _Requirements: R5.1, R5.2_
+- [ ] 22. Verify on real phones and a real watch, and record the results in `docs/battery-test-matrix.md`
+  - [ ] 22.1 A real watch syncing to Health Connect: the question on the phone and the watch, vibration, sound, sync delay
+    - _Requirements: R6.1, R6.5_
+  - [ ] 22.2 A countdown with the screen off, in Doze and after the process is killed; battery use
+    - _Requirements: R6.4_
+  - [ ] 22.3 The `ShakeMonitor` threshold with shaking, walking, running and a drop
+    - _Requirements: R7.1_

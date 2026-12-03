@@ -1,0 +1,71 @@
+> **Written after the code (retro-spec), 2026-12-02.** `requirements.md` was written first, on 2026-11-23. The code was then built in chat-driven sessions and team commits, not by executing this task list. This document was reconstructed from the code and tests to record the as-built design, map it to the requirements and list the remaining work as open tasks.
+
+# Implementation Plan
+
+- [x] 1. Location fields and codec in `core/protocol`
+  - `LocationSource`, `LocationFix` with source and `measuredAtMillis`, optional `currentFix` and `lastKnownFix` in `SosPayload`, `SightingPayload`, deterministic `PayloadCodec`.
+  - _Requirements: R1.1, R1.2, R1.3_
+  - _Evidence: core/protocol/src/test/kotlin/app/afterlight/protocol/PayloadCodecTest.kt_
+- [x] 2. Fixes travel only inside sealed payloads on the mesh
+  - SOS and sighting payloads go through `PayloadSealer.seal` before `EnvelopeFactory`; `EnvelopeHeader` has no location field.
+  - _Requirements: R1.4_
+  - _Evidence: core/mesh/src/test/kotlin/app/afterlight/mesh/SightingAndLimitsTest.kt (metro scenario); core/crypto/src/test/kotlin/app/afterlight/crypto/PayloadSealerTest.kt_
+- [x] 3. Last known fix kept while the relay runs
+  - `LocationClues` requests GPS and network updates every 60 s and keeps one fix in `AppSettings.lastKnownFix`; an older fix is ignored.
+  - _Requirements: R2.1, R2.2_
+  - _Evidence: code only, no automated test_
+- [x] 4. Fixes added to every new SOS
+  - `MeshRuntime.createSos` adds `LocationClues.currentFix(now)` (the stored fix if at most 2 min old, else null) and `lastKnownFix()`.
+  - _Requirements: R1.1, R1.2, R1.3_
+  - _Evidence: code only, no automated test_
+- [x] 5. SIGHTING envelope in `core/mesh`
+  - `EnvelopeFactory.sighting` refers to the SOS and takes its recipient key id and expiry; `ReceiveOutcome.newSos` lists an SOS only the first time it is stored.
+  - _Requirements: R3.1_
+  - _Evidence: core/mesh/src/test/kotlin/app/afterlight/mesh/SightingAndLimitsTest.kt_
+- [x] 6. Sightings signed by fixed nodes and consenting phones
+  - `MeshRuntime.createSighting`, `FixedNodePanel` and the consent checkbox in `RealModeScreen.kt`; a passing phone's position goes through `LocationFix.coarsened()`.
+  - _Requirements: R3.1_
+  - _Evidence: core/protocol/src/test/kotlin/app/afterlight/protocol/PayloadCodecTest.kt (coarsening only); `createSighting` is code only, no automated test_
+- [x] 7. Rescuer card lists the clues with their ages, newest first
+  - `RescuerTriage.summary` lines shown by `InboxCard`; ages refresh every 30 s.
+  - _Requirements: R1.3, R3.2, R4.1, R4.3_
+  - _Evidence: core/lifesignal/src/test/kotlin/app/afterlight/lifesignal/RescuerTriageTest.kt; app/src/androidTest/kotlin/app/afterlight/rescue/AppFlowTest.kt (emulator)_
+- [x] 8. Metro scenario in the one-phone simulation
+  - `MeshSimulation`: simulated GNSS fix 12 min old, no current fix, sighting from "Platform 2, Central station (simulated)".
+  - _Requirements: R1.2, R1.3, R3.2_
+  - _Evidence: app/src/test/kotlin/app/afterlight/rescue/simulation/MeshSimulationTest.kt; AppFlowTest.simulationShowsTheMetroScenarioToTheRescuer (emulator)_
+- [ ] 9. Close the automated test gaps
+  - [ ] 9.1 Instrumented test for `LocationClues`: `currentFix` returns the stored fix up to 2 min old and null after, and an older fix never replaces a newer one (`remember` is private today).
+    - _Requirements: R1.1, R2.2_
+  - [ ] 9.2 Test the decision in `MeshRuntime.createSighting`: fixed node, consent on or off, no rescuer or a different one. Move it into a pure function if a JVM test needs that.
+    - _Requirements: R3.1_
+  - [ ] 9.3 Property tests in `RescuerTriageTest`: lines are ordered by measurement time, newest first, and each shown age is now minus the measurement time.
+    - _Requirements: R4.1, R4.3_
+  - [ ] 9.4 Property test: for random SOS and sighting envelopes, the encoded fix bytes appear neither in `headerBytes` nor in `encryptedPayload`.
+    - _Requirements: R1.4_
+- [ ] 10. Show the source on the "Position at SOS time" line and assert every line's source in `RescuerTriageTest`.
+  - _Requirements: R4.1_
+- [ ] 11. Choose a stale threshold, mark older clues as stale in `RescuerTriage.summary`, and test it.
+  - _Requirements: R4.2_
+- [ ] 12. Decide whether the family SMS may carry the last known fix in plain text (`FamilySms.compose`, tested by `FamilySmsTest`). Then amend R1.4 or remove the position from the SMS.
+  - _Requirements: R1.4_
+- [ ] 13. Decide whether a node without a position should still sign a sighting (`fix = null` today). Then change `MeshRuntime.createSighting` or amend mesh-network R9.1.
+  - _Requirements: R3.1_
+- [ ] 14. Verify on real phones without Internet
+  - [ ] 14.1 Time to first GNSS fix outdoors, indoors and underground; whether the network provider gives fixes offline; approximate-only permission. Record the results in a new location section of `docs/battery-test-matrix.md`.
+    - _Requirements: R1.1, R2.1_
+  - [ ] 14.2 The last known fix keeps updating with the screen off while the relay runs.
+    - _Requirements: R2.1_
+  - [ ] 14.3 Three phones: a fixed node signs a sighting, it reaches the rescuer, and the card shows it.
+    - _Requirements: R3.1, R3.2_
+- [ ] 15. Signal finder (extension)
+  - [ ] 15.1 Define a rotating identifier that only paired rescuers can resolve, and document it in `design.md`.
+    - _Requirements: R5.1_
+  - [ ] 15.2 Advertise that identifier over BLE while `MeshRuntime.ownSosActive()` is true.
+    - _Requirements: R5.1_
+  - [ ] 15.3 Rescuer screen that shows whether the signal gets stronger or weaker, never a distance. Review the `neverForLocation` flag on `BLUETOOTH_SCAN` in `app/src/main/AndroidManifest.xml`.
+    - _Requirements: R5.2_
+  - [ ] 15.4 Measure the finder on real phones.
+    - _Requirements: R5.1, R5.2_
+- [ ] 16. Update the README section "Locating a person without Internet": remove "Design, not implemented yet" and mark stale marking, trusted fixed-node keys and the signal finder as not built.
+  - _Requirements: R1.1, R1.2, R1.3, R2.1, R3.1, R3.2, R4.1, R4.2, R4.3_

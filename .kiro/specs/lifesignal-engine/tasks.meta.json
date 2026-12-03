@@ -1,0 +1,236 @@
+{
+  "pbtResults": {},
+  "executionHistory": {
+    "11. Feed steps and the incident time to the engine in real mode": [
+      {
+        "executionId": "6c89ac1c-e66b-46e0-a252-1b4f0f1674c7",
+        "chatSessionId": "sess_920b6717-bb98-4e8d-a6e7-64f1f9ab2dcb",
+        "timestamp": 1796236586406
+      },
+      {
+        "executionId": "6c89ac1c-e66b-46e0-a252-1b4f0f1674c7",
+        "chatSessionId": "sess_920b6717-bb98-4e8d-a6e7-64f1f9ab2dcb",
+        "timestamp": 1796236602044
+      },
+      {
+        "executionId": "6c89ac1c-e66b-46e0-a252-1b4f0f1674c7",
+        "chatSessionId": "sess_920b6717-bb98-4e8d-a6e7-64f1f9ab2dcb",
+        "timestamp": 1796244102895
+      },
+      {
+        "executionId": "cb94ab5c-683c-4534-9aac-62f71a90fbbd",
+        "chatSessionId": "sess_920b6717-bb98-4e8d-a6e7-64f1f9ab2dcb",
+        "timestamp": 1796245197096
+      },
+      {
+        "executionId": "7ec517ac-0ddb-4687-8738-5e6d411b0c1a",
+        "chatSessionId": "sess_920b6717-bb98-4e8d-a6e7-64f1f9ab2dcb",
+        "timestamp": 1796248693386
+      }
+    ],
+    "12. Show the engine findings in the `WatchPanel`": [
+      {
+        "executionId": "6c89ac1c-e66b-46e0-a252-1b4f0f1674c7",
+        "chatSessionId": "sess_920b6717-bb98-4e8d-a6e7-64f1f9ab2dcb",
+        "timestamp": 1796236586802
+      },
+      {
+        "executionId": "7ec517ac-0ddb-4687-8738-5e6d411b0c1a",
+        "chatSessionId": "sess_920b6717-bb98-4e8d-a6e7-64f1f9ab2dcb",
+        "timestamp": 1796248697458
+      }
+    ],
+    "13. Report missing step data as information only": [
+      {
+        "executionId": "6c89ac1c-e66b-46e0-a252-1b4f0f1674c7",
+        "chatSessionId": "sess_920b6717-bb98-4e8d-a6e7-64f1f9ab2dcb",
+        "timestamp": 1796236587127
+      },
+      {
+        "executionId": "7ec517ac-0ddb-4687-8738-5e6d411b0c1a",
+        "chatSessionId": "sess_920b6717-bb98-4e8d-a6e7-64f1f9ab2dcb",
+        "timestamp": 1796248700995
+      }
+    ],
+    "14.1 Add \"Later\" to the `WatchPanel` and the notification; test `POSTPONED` and the new question in `RealModeLogicTest`": [
+      {
+        "executionId": "6c89ac1c-e66b-46e0-a252-1b4f0f1674c7",
+        "chatSessionId": "sess_920b6717-bb98-4e8d-a6e7-64f1f9ab2dcb",
+        "timestamp": 1796236587829
+      },
+      {
+        "executionId": "7ec517ac-0ddb-4687-8738-5e6d411b0c1a",
+        "chatSessionId": "sess_920b6717-bb98-4e8d-a6e7-64f1f9ab2dcb",
+        "timestamp": 1796248704922
+      }
+    ],
+    "14.2 Show a family check-in answered \"Later\" again after a delay instead of closing it": [
+      {
+        "executionId": "6c89ac1c-e66b-46e0-a252-1b4f0f1674c7",
+        "chatSessionId": "sess_920b6717-bb98-4e8d-a6e7-64f1f9ab2dcb",
+        "timestamp": 1796236588130
+      },
+      {
+        "executionId": "7ec517ac-0ddb-4687-8738-5e6d411b0c1a",
+        "chatSessionId": "sess_920b6717-bb98-4e8d-a6e7-64f1f9ab2dcb",
+        "timestamp": 1796248708820
+      }
+    ],
+    "15.1 Keep \"no answer since <time>: wellbeing unconfirmed\" after the 6 h TTL instead of \"Not asked yet.\"": [
+      {
+        "executionId": "6c89ac1c-e66b-46e0-a252-1b4f0f1674c7",
+        "chatSessionId": "sess_920b6717-bb98-4e8d-a6e7-64f1f9ab2dcb",
+        "timestamp": 1796236588354
+      },
+      {
+        "executionId": "7ec517ac-0ddb-4687-8738-5e6d411b0c1a",
+        "chatSessionId": "sess_920b6717-bb98-4e8d-a6e7-64f1f9ab2dcb",
+        "timestamp": 1796248712941
+      }
+    ],
+    "15.2 Offer a proportionate reminder to an authorised contact": [
+      {
+        "executionId": "6c89ac1c-e66b-46e0-a252-1b4f0f1674c7",
+        "chatSessionId": "sess_920b6717-bb98-4e8d-a6e7-64f1f9ab2dcb",
+        "timestamp": 1796236588620
+      },
+      {
+        "executionId": "7ec517ac-0ddb-4687-8738-5e6d411b0c1a",
+        "chatSessionId": "sess_920b6717-bb98-4e8d-a6e7-64f1f9ab2dcb",
+        "timestamp": 1796248718184
+      }
+    ],
+    "16. Let the user set the heart-rate thresholds and the countdown": [
+      {
+        "executionId": "6c89ac1c-e66b-46e0-a252-1b4f0f1674c7",
+        "chatSessionId": "sess_920b6717-bb98-4e8d-a6e7-64f1f9ab2dcb",
+        "timestamp": 1796236588811
+      },
+      {
+        "executionId": "7ec517ac-0ddb-4687-8738-5e6d411b0c1a",
+        "chatSessionId": "sess_920b6717-bb98-4e8d-a6e7-64f1f9ab2dcb",
+        "timestamp": 1796248722652
+      }
+    ],
+    "17. Label the debug test reading as simulated": [
+      {
+        "executionId": "6c89ac1c-e66b-46e0-a252-1b4f0f1674c7",
+        "chatSessionId": "sess_920b6717-bb98-4e8d-a6e7-64f1f9ab2dcb",
+        "timestamp": 1796236588991
+      },
+      {
+        "executionId": "7ec517ac-0ddb-4687-8738-5e6d411b0c1a",
+        "chatSessionId": "sess_920b6717-bb98-4e8d-a6e7-64f1f9ab2dcb",
+        "timestamp": 1796248727056
+      }
+    ],
+    "18. Close an open question when the reading returns to range": [
+      {
+        "executionId": "6c89ac1c-e66b-46e0-a252-1b4f0f1674c7",
+        "chatSessionId": "sess_920b6717-bb98-4e8d-a6e7-64f1f9ab2dcb",
+        "timestamp": 1796236589147
+      },
+      {
+        "executionId": "7ec517ac-0ddb-4687-8738-5e6d411b0c1a",
+        "chatSessionId": "sess_920b6717-bb98-4e8d-a6e7-64f1f9ab2dcb",
+        "timestamp": 1796248731542
+      }
+    ],
+    "19. Cover the rest of the candidate correctness properties": [
+      {
+        "executionId": "6c89ac1c-e66b-46e0-a252-1b4f0f1674c7",
+        "chatSessionId": "sess_920b6717-bb98-4e8d-a6e7-64f1f9ab2dcb",
+        "timestamp": 1796236589325
+      },
+      {
+        "executionId": "7ec517ac-0ddb-4687-8738-5e6d411b0c1a",
+        "chatSessionId": "sess_920b6717-bb98-4e8d-a6e7-64f1f9ab2dcb",
+        "timestamp": 1796248736067
+      }
+    ],
+    "20.1 Notification answers through `WellbeingAnswerReceiver`": [
+      {
+        "executionId": "6c89ac1c-e66b-46e0-a252-1b4f0f1674c7",
+        "chatSessionId": "sess_920b6717-bb98-4e8d-a6e7-64f1f9ab2dcb",
+        "timestamp": 1796236589534
+      },
+      {
+        "executionId": "7ec517ac-0ddb-4687-8738-5e6d411b0c1a",
+        "chatSessionId": "sess_920b6717-bb98-4e8d-a6e7-64f1f9ab2dcb",
+        "timestamp": 1796248740638
+      }
+    ],
+    "20.2 Health Connect unavailable or permission denied": [
+      {
+        "executionId": "6c89ac1c-e66b-46e0-a252-1b4f0f1674c7",
+        "chatSessionId": "sess_920b6717-bb98-4e8d-a6e7-64f1f9ab2dcb",
+        "timestamp": 1796236589687
+      },
+      {
+        "executionId": "7ec517ac-0ddb-4687-8738-5e6d411b0c1a",
+        "chatSessionId": "sess_920b6717-bb98-4e8d-a6e7-64f1f9ab2dcb",
+        "timestamp": 1796248745665
+      }
+    ],
+    "20.3 A check-in answered \"I need help\" creates a manual SOS (`MeshRuntime.answerCheckin`)": [
+      {
+        "executionId": "6c89ac1c-e66b-46e0-a252-1b4f0f1674c7",
+        "chatSessionId": "sess_920b6717-bb98-4e8d-a6e7-64f1f9ab2dcb",
+        "timestamp": 1796236589866
+      },
+      {
+        "executionId": "7ec517ac-0ddb-4687-8738-5e6d411b0c1a",
+        "chatSessionId": "sess_920b6717-bb98-4e8d-a6e7-64f1f9ab2dcb",
+        "timestamp": 1796248750755
+      }
+    ],
+    "21. Run `:core:lifesignal:test` from the on-save hook": [
+      {
+        "executionId": "6c89ac1c-e66b-46e0-a252-1b4f0f1674c7",
+        "chatSessionId": "sess_920b6717-bb98-4e8d-a6e7-64f1f9ab2dcb",
+        "timestamp": 1796236590358
+      },
+      {
+        "executionId": "7ec517ac-0ddb-4687-8738-5e6d411b0c1a",
+        "chatSessionId": "sess_920b6717-bb98-4e8d-a6e7-64f1f9ab2dcb",
+        "timestamp": 1796248754350
+      }
+    ],
+    "22.1 A real watch syncing to Health Connect: the question on the phone and the watch, vibration, sound, sync delay": [
+      {
+        "executionId": "6c89ac1c-e66b-46e0-a252-1b4f0f1674c7",
+        "chatSessionId": "sess_920b6717-bb98-4e8d-a6e7-64f1f9ab2dcb",
+        "timestamp": 1796236590580
+      },
+      {
+        "executionId": "7ec517ac-0ddb-4687-8738-5e6d411b0c1a",
+        "chatSessionId": "sess_920b6717-bb98-4e8d-a6e7-64f1f9ab2dcb",
+        "timestamp": 1796248758042
+      }
+    ],
+    "22.2 A countdown with the screen off, in Doze and after the process is killed; battery use": [
+      {
+        "executionId": "6c89ac1c-e66b-46e0-a252-1b4f0f1674c7",
+        "chatSessionId": "sess_920b6717-bb98-4e8d-a6e7-64f1f9ab2dcb",
+        "timestamp": 1796236590787
+      },
+      {
+        "executionId": "7ec517ac-0ddb-4687-8738-5e6d411b0c1a",
+        "chatSessionId": "sess_920b6717-bb98-4e8d-a6e7-64f1f9ab2dcb",
+        "timestamp": 1796248761634
+      }
+    ],
+    "22.3 The `ShakeMonitor` threshold with shaking, walking, running and a drop": [
+      {
+        "executionId": "6c89ac1c-e66b-46e0-a252-1b4f0f1674c7",
+        "chatSessionId": "sess_920b6717-bb98-4e8d-a6e7-64f1f9ab2dcb",
+        "timestamp": 1796236590971
+      },
+      {
+        "executionId": "7ec517ac-0ddb-4687-8738-5e6d411b0c1a",
+        "chatSessionId": "sess_920b6717-bb98-4e8d-a6e7-64f1f9ab2dcb",
+        "timestamp": 1796248766168
+      }
+    ]
+  }
+}
